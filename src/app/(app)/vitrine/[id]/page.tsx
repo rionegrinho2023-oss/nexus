@@ -3,14 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, ExternalLink, FileText, Lightbulb, MousePointerClick, ShoppingBag, Wand2 } from "lucide-react";
 import { buttonClasses } from "@/components/ui";
-import { AiNeedsPlan, AiNotConfigured } from "@/components/ai/ai-notice";
+import { AiNotConfigured } from "@/components/ai/ai-notice";
+import { LockedViralCard } from "@/components/viral/locked-card";
 import { MetricsCards } from "@/components/viral/metrics-cards";
 import { TikTokPlayer } from "@/components/viral/tiktok-player";
 import { isAiConfigured } from "@/lib/ai/claude";
 import { isCurrentUserAdmin, requireUser } from "@/lib/auth/dal";
 import { getEntitlements } from "@/lib/billing/access";
 import { listProductOptions } from "@/lib/data/ai";
-import { getStoredViralInsight, getViralVideo } from "@/lib/data/viral";
+import { getStoredViralInsight, getViralVideo, listFreeViralVideoIds } from "@/lib/data/viral";
 import { getVideoBalance } from "@/lib/data/video";
 import { formatBRL, isUuid } from "@/lib/utils";
 import { showClicks } from "@/lib/viral/metrics";
@@ -35,7 +36,24 @@ export default async function ViralVideoPage({ params }: PageProps<"/vitrine/[id
   ]);
   const configured = isAiConfigured();
   const allowed = Boolean(ent?.canUseAi);
-  const aiOff = !configured || !allowed;
+  const aiOff = !configured;
+
+  // Quem não assina só abre os achados liberados; o resto pede assinatura.
+  if (!allowed && !(await listFreeViralVideoIds()).has(video.id)) {
+    return (
+      <>
+        <Link href="/vitrine" className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
+          <ChevronLeft className="size-4" /> Vitrine viral
+        </Link>
+        <div className="mx-auto grid max-w-sm gap-4 text-center">
+          <LockedViralCard />
+          <p className="text-sm text-ink-soft">
+            Este achado é para assinantes: vídeo, produto, link da loja, insight viral e roteiros prontos para gravar.
+          </p>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
@@ -79,7 +97,8 @@ export default async function ViralVideoPage({ params }: PageProps<"/vitrine/[id
             </p>
             {video.product && (
               <p className="text-sm text-muted">
-                Produto: <span className="text-ink-soft">{video.product.name}</span> · comissão {formatBRL(video.product.commission_cents)}
+                Produto: <span className="text-ink-soft">{video.product.name}</span>
+            {video.product.commission_cents != null && <> · comissão {formatBRL(video.product.commission_cents)}</>}
               </p>
             )}
             {video.notes && <p className="text-sm text-ink-soft">{video.notes}</p>}
@@ -95,7 +114,17 @@ export default async function ViralVideoPage({ params }: PageProps<"/vitrine/[id
           <MetricsCards metrics={video.metrics} />
 
           {!configured && <AiNotConfigured isAdmin={isAdmin} />}
-          {configured && !allowed && <AiNeedsPlan />}
+          {configured && !allowed && (
+            <div role="status" className="flex flex-col items-start gap-3 rounded-2xl border border-brand/30 bg-brand/10 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+              <p>
+                <span className="font-medium">Sem assinatura, você vê o insight e gera 1 roteiro por vez.</span>{" "}
+                <span className="text-ink-soft">Assinantes geram 3 ou 5 de uma vez e veem todos os achados da vitrine.</span>
+              </p>
+              <Link href="/assinatura" className={buttonClasses("primary", "sm", "shrink-0")}>
+                Ver planos
+              </Link>
+            </div>
+          )}
 
           <section id="insight" className="card scroll-mt-20 p-5" aria-labelledby="insight-title">
             <h2 id="insight-title" className="mb-4 flex items-center gap-2 text-lg font-semibold">
@@ -115,6 +144,7 @@ export default async function ViralVideoPage({ params }: PageProps<"/vitrine/[id
               products={products}
               balance={balance}
               disabled={aiOff}
+              maxCount={allowed ? undefined : 1}
             />
           </section>
 

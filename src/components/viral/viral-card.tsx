@@ -29,7 +29,8 @@ export function ViralCard({ video, showProductLink = true, isAdmin = false }: { 
         {video.notes && <p className="mt-1 text-sm text-ink-soft">{video.notes}</p>}
         {video.product && (
           <p className="mt-1 text-xs text-muted">
-            Produto: <span className="text-ink-soft">{video.product.name}</span> · comissão {formatBRL(video.product.commission_cents)}
+            Produto: <span className="text-ink-soft">{video.product.name}</span>
+            {video.product.commission_cents != null && <> · comissão {formatBRL(video.product.commission_cents)}</>}
           </p>
         )}
       </div>

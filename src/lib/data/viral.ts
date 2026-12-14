@@ -159,3 +159,19 @@ export async function getStoredViralInsight(videoId: string, videoUpdatedAt: str
   if (new Date(data.video_updated_at as string).getTime() < new Date(videoUpdatedAt).getTime()) return null;
   return data.content as ViralInsight;
 }
+
+/** Quem não assina vê os vídeos mais novos da vitrine (os "achados do dia"); o resto fica borrado. */
+export const FREE_VIRAL_VIDEOS = 3;
+
+/** Ids dos vídeos liberados para quem não assina: os FREE_VIRAL_VIDEOS publicados mais recentes. */
+export async function listFreeViralVideoIds(): Promise<Set<string>> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("viral_videos")
+    .select("id")
+    .eq("is_published", true)
+    .order("created_at", { ascending: false })
+    .order("id")
+    .limit(FREE_VIRAL_VIDEOS);
+  return new Set((data ?? []).map((r) => r.id as string));
+}

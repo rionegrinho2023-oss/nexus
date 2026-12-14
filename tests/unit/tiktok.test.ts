@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { extractTikTokVideo, isShortTikTokUrl, parseTikTokOembed, parseTikTokUrl, productNameFromCaption, productSlug, safeTikTokUrl, splitLinks, tiktokPlayerUrl } from "@/lib/viral/tiktok";
+import { extractTikTokVideo, isShortTikTokUrl, pairLinks, parseTikTokOembed, parseTikTokUrl, productNameFromCaption, productSlug, safeTikTokProductUrl, safeTikTokUrl, splitLinks, tiktokPlayerUrl } from "@/lib/viral/tiktok";
 
 vi.mock("server-only", () => ({}));
 const { resolveTikTokLink } = await import("@/lib/viral/tiktok-fetch");
@@ -115,5 +115,37 @@ describe("produto a partir da legenda", () => {
     expect(a).toBe("kit-de-pinceis-11111111");
     expect(a).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
     expect(productSlug("###", "7300000000022222222", "ab12")).toBe("produto-tiktok-22222222-ab12");
+  });
+});
+
+describe("importar em pares (vídeo + produto)", () => {
+  const isVideo = (l: string) => l.includes("/video/");
+  it("link de baixo vira o produto do vídeo de cima", () => {
+    const r = pairLinks(
+      ["https://www.tiktok.com/@a/video/111111111", "https://vm.tiktok.com/ZMprod1/", "https://www.tiktok.com/@b/video/222222222", "https://www.tiktok.com/@c/video/333333333", "https://vm.tiktok.com/ZMprod3/"],
+      isVideo,
+    );
+    expect(r.pairs).toEqual([
+      { video: "https://www.tiktok.com/@a/video/111111111", product: "https://vm.tiktok.com/ZMprod1/" },
+      { video: "https://www.tiktok.com/@b/video/222222222", product: null },
+      { video: "https://www.tiktok.com/@c/video/333333333", product: "https://vm.tiktok.com/ZMprod3/" },
+    ]);
+    expect(r.invalid).toEqual([]);
+  });
+  it("produto sem vídeo antes, segundo produto e link de fora do TikTok são inválidos", () => {
+    const r = pairLinks(["https://vm.tiktok.com/ZMsolto/", "https://www.tiktok.com/@a/video/111111111", "https://vm.tiktok.com/ZM1/", "https://vm.tiktok.com/ZM2/", "https://evil.com/x"], isVideo);
+    expect(r.pairs).toHaveLength(1);
+    expect(r.invalid).toEqual(["https://vm.tiktok.com/ZMsolto/", "https://vm.tiktok.com/ZM2/", "https://evil.com/x"]);
+  });
+  it("link do produto só https do TikTok", () => {
+    expect(safeTikTokProductUrl("https://shop.tiktok.com/view/product/123?region=BR")).toContain("shop.tiktok.com");
+    expect(safeTikTokProductUrl("http://vm.tiktok.com/x")).toBeNull();
+    expect(safeTikTokProductUrl("https://tiktok.com.evil.com/x")).toBeNull();
+    expect(safeTikTokProductUrl("https://user:p@vm.tiktok.com/x")).toBeNull();
+    expect(safeTikTokProductUrl("https://vm.tiktok.com:8443/x")).toBeNull();
+    expect(safeTikTokProductUrl("javascript:alert(1)")).toBeNull();
+  });
+  it("splitLinks mantém repetidos quando pedido (dois vídeos com o mesmo produto)", () => {
+    expect(splitLinks("a\nb\na", false)).toEqual(["a", "b", "a"]);
   });
 });

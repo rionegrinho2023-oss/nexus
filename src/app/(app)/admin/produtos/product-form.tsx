@@ -40,8 +40,8 @@ export function ProductForm({ product, categories, aiEnabled = false }: { produc
             </option>
           ))}
         </SelectField>
-        <Field label="Preço (R$)" name="price" inputMode="decimal" defaultValue={product ? centsToInput(product.price_cents) : ""} placeholder="129,90" required errors={e.price} />
-        <Field label="Comissão (R$)" name="commission" inputMode="decimal" defaultValue={product ? centsToInput(product.commission_cents) : ""} placeholder="25,00" required errors={e.commission} />
+        <Field label="Preço (R$)" name="price" inputMode="decimal" defaultValue={product ? centsToInput(product.price_cents) : ""} placeholder="129,90 (em branco se não souber)" errors={e.price} />
+        <Field label="Comissão (R$)" name="commission" inputMode="decimal" defaultValue={product ? centsToInput(product.commission_cents) : ""} placeholder="25,00 (em branco se não souber)" errors={e.commission} />
         <SelectField label="Tipo" name="productType" defaultValue={product?.product_type ?? "physical"} errors={e.productType}>
           {Object.entries(PRODUCT_TYPES).map(([v, l]) => (
             <option key={v} value={v}>

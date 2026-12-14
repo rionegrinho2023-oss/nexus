@@ -69,12 +69,12 @@ export function extractTikTokVideo(raw: string): { videoId: string; handle: stri
 }
 
 /** Separa o texto colado em links únicos (um por linha ou separados por espaço). */
-export function splitLinks(text: string): string[] {
+export function splitLinks(text: string, unique = true): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const part of text.split(/[\s,;]+/)) {
     const v = part.trim();
-    if (!v || seen.has(v)) continue;
+    if (!v || (unique && seen.has(v))) continue;
     seen.add(v);
     out.push(v);
   }
@@ -130,4 +130,47 @@ export function productNameFromCaption(caption: string, handle: string | null): 
 export function productSlug(name: string, videoId: string, extra = ""): string {
   const base = slugify(name, 60) || "produto-tiktok";
   return [base, videoId.slice(-8), extra].filter(Boolean).join("-");
+}
+
+// ---------------------------------------------------------------------------
+// Importação em pares: link do vídeo e, na linha de baixo, link do produto no TikTok Shop.
+// ---------------------------------------------------------------------------
+
+/** Link do produto: https, só domínios do TikTok (tiktok.com e subdomínios), sem usuário, senha ou porta. */
+export function safeTikTokProductUrl(raw: string): string | null {
+  const v = raw.trim();
+  if (!v || v.length > 2048) return null;
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || u.username || u.password || u.port) return null;
+  const host = u.hostname.toLowerCase();
+  if (host !== "tiktok.com" && !host.endsWith(".tiktok.com")) return null;
+  return u.toString();
+}
+
+export type LinkPair = { video: string; product: string | null };
+
+/**
+ * Junta os links na ordem em que foram colados: cada link de vídeo abre um par e o link
+ * seguinte que não é vídeo vira o produto dele. isVideo diz se o link é de vídeo.
+ * Devolve os pares e os links que não servem para nada.
+ */
+export function pairLinks(links: string[], isVideo: (link: string) => boolean): { pairs: LinkPair[]; invalid: string[] } {
+  const pairs: LinkPair[] = [];
+  const invalid: string[] = [];
+  for (const link of links) {
+    if (isVideo(link)) {
+      pairs.push({ video: link, product: null });
+      continue;
+    }
+    const last = pairs.at(-1);
+    const product = safeTikTokProductUrl(link);
+    if (last && !last.product && product) last.product = product;
+    else invalid.push(link);
+  }
+  return { pairs, invalid };
 }

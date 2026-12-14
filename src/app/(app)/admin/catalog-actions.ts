@@ -74,6 +74,7 @@ export async function saveProductAction(productId: string | null, _: FormState, 
   if (isMissingColumn(error)) ({ data, error } = await save(row));
   if (error) {
     if (error.code === DUPLICATE) return { fieldErrors: { slug: ["Já existe um produto com esse endereço."] } };
+    if (error.code === "23514") return { fieldErrors: { price: ["Para publicar, preencha o preço e a comissão."] } };
     return { error: "Não foi possível salvar o produto." };
   }
   if (!data) return { error: "Produto não encontrado." };

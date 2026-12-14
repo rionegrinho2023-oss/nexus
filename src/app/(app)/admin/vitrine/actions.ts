@@ -8,7 +8,7 @@ import { toFieldErrors, type FormState } from "@/lib/validation/auth";
 import { viralVideoSchema } from "@/lib/validation/catalog";
 import { viralMetricsSchema } from "@/lib/validation/viral";
 import { allowAttempt, TOO_MANY } from "@/lib/security/rate-limit";
-import { MAX_BULK_LINKS, parseTikTokUrl, splitLinks } from "@/lib/viral/tiktok";
+import { MAX_BULK_LINKS, pairLinks, parseTikTokUrl, splitLinks } from "@/lib/viral/tiktok";
 import { fetchTikTokOembed, resolveTikTokLink } from "@/lib/viral/tiktok-fetch";
 import { ensureProductsForVideos, productSyncMessage } from "@/lib/viral/products-from-videos";
 
@@ -129,9 +129,6 @@ export type BulkImportState = FormState & {
   summary?: { created: string[]; duplicates: string[]; invalid: string[]; failed: string[] };
 };
 
-const missingColumn = (e: { code?: string; message?: string } | null) =>
-  Boolean(e && (e.code === "42703" || e.code === "PGRST204" || /thumbnail_url/.test(e.message ?? "")));
-
 /** Processa uma lista em lotes pequenos (não abre 50 conexões com o TikTok de uma vez). */
 async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>) {
   const out: R[] = [];
@@ -140,63 +137,79 @@ async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promis
 }
 
 /**
- * Vários links do TikTok de uma vez. Cada vídeo entra como rascunho, com título, @ e capa do
- * oEmbed oficial do TikTok. Nada de métricas: só o que o próprio TikTok mostra publicamente.
+ * Vários links do TikTok de uma vez, em pares: link do vídeo e, na linha de baixo, o link do
+ * produto no TikTok Shop. Título, @ e capa vêm do oEmbed oficial. Com link do produto, o vídeo e o
+ * produto são publicados na hora (preço "Ver no TikTok Shop", sem comissão: o TikTok não informa).
+ * Sem link do produto, os dois entram como rascunho. Nada de métricas nem de raspar páginas.
  */
 export async function importViralVideosAction(_: BulkImportState, formData: FormData): Promise<BulkImportState> {
   const admin = await requireAdmin();
   const raw = String(formData.get("links") ?? "");
-  if (raw.length > 20_000) return { fieldErrors: { links: ["Texto muito longo. Cole até 50 links."] } };
-  const links = splitLinks(raw);
+  if (raw.length > 40_000) return { fieldErrors: { links: ["Texto muito longo. Cole até 50 vídeos."] } };
+  const links = splitLinks(raw, false);
   if (!links.length) return { fieldErrors: { links: ["Cole pelo menos um link do TikTok."] } };
-  if (links.length > MAX_BULK_LINKS) return { fieldErrors: { links: [`Cole até ${MAX_BULK_LINKS} links por vez (você colou ${links.length}).`] } };
+  if (links.length > MAX_BULK_LINKS * 2) return { fieldErrors: { links: [`Cole até ${MAX_BULK_LINKS} vídeos por vez, cada um com o link do produto embaixo.`] } };
   if (!(await allowAttempt("viral_import_user", admin.id))) return { error: TOO_MANY };
 
-  const invalid: string[] = [];
   const failed: string[] = [];
   const duplicates: string[] = [];
   const created: string[] = [];
 
-  // 1) Link -> número do vídeo (links curtos são seguidos só dentro do TikTok).
-  const resolved = await inBatches(links, 5, async (link) => ({ link, video: await resolveTikTokLink(link) }));
-  const byId = new Map<string, { link: string; handle: string | null }>();
-  for (const r of resolved) {
-    if (!r.video) invalid.push(r.link);
-    else if (byId.has(r.video.videoId)) duplicates.push(r.link);
-    else byId.set(r.video.videoId, { link: r.link, handle: r.video.handle });
-  }
+  // 1) Link -> número do vídeo (links curtos são seguidos só dentro do TikTok). Link que não é vídeo pode ser o produto.
+  const unique = [...new Set(links)];
+  const resolved = new Map(await inBatches(unique, 5, async (link) => [link, await resolveTikTokLink(link)] as const));
+  const { pairs, invalid } = pairLinks(links, (l) => Boolean(resolved.get(l)));
+  if (pairs.length > MAX_BULK_LINKS) return { fieldErrors: { links: [`Cole até ${MAX_BULK_LINKS} vídeos por vez (você colou ${pairs.length}).`] } };
 
-  // 2) Pula o que já está na vitrine.
-  const supabase = await createClient();
+  const byId = new Map<string, { link: string; handle: string | null; product: string | null }>();
+  for (const pair of pairs) {
+    const video = resolved.get(pair.video)!;
+    const seen = byId.get(video.videoId);
+    if (!seen) byId.set(video.videoId, { link: pair.video, handle: video.handle, product: pair.product });
+    else {
+      if (!seen.product && pair.product) seen.product = pair.product;
+      duplicates.push(pair.video);
+    }
+  }
   const ids = [...byId.keys()];
+  const productLinks = new Map([...byId].filter(([, v]) => v.product).map(([id, v]) => [id, v.product as string]));
+
+  // 2) O que já está na vitrine não é criado de novo (mas recebe o link do produto, se veio).
+  const supabase = await createClient();
+  const toCreate = new Map(byId);
   if (ids.length) {
     const { data, error } = await supabase.from("viral_videos").select("tiktok_video_id").in("tiktok_video_id", ids);
     if (error) return { error: "Não foi possível conferir a vitrine. Tente de novo." };
     for (const row of data ?? []) {
-      const hit = byId.get(row.tiktok_video_id as string);
+      const id = row.tiktok_video_id as string;
+      const hit = toCreate.get(id);
       if (hit) duplicates.push(hit.link);
-      byId.delete(row.tiktok_video_id as string);
+      toCreate.delete(id);
+      const product = productLinks.get(id);
+      if (product) await supabase.from("viral_videos").update({ shop_url: product, is_published: true }).eq("tiktok_video_id", id);
     }
   }
 
-  // 3) Título, @ e capa pelo oEmbed oficial, e cria como rascunho.
+  // 3) Título, @ e capa pelo oEmbed oficial. Com link do produto já entra publicado.
   let withThumb = true;
-  await inBatches([...byId.entries()], 5, async ([videoId, { link, handle }]) => {
+  await inBatches([...toCreate.entries()], 5, async ([videoId, { link, handle, product }]) => {
     const meta = await fetchTikTokOembed(videoId, handle);
     const author = handle ?? meta?.handle ?? null;
     if (!meta || !author) {
       failed.push(link);
+      productLinks.delete(videoId);
       return;
     }
     const row = {
       tiktok_video_id: videoId,
       author_handle: author,
       title: meta.title || `Vídeo de @${author}`,
-      is_published: false,
+      is_published: Boolean(product),
+      ...(product ? { shop_url: product } : {}),
       ...(withThumb && meta.thumbnailUrl ? { thumbnail_url: meta.thumbnailUrl } : {}),
     };
     let { error } = await supabase.from("viral_videos").insert(row);
-    if (error && missingColumn(error)) {
+    if (error && isMissingColumn(error)) {
       withThumb = false; // migração da capa ainda não aplicada
       const { thumbnail_url: _drop, ...rest } = row as typeof row & { thumbnail_url?: string };
       void _drop;
@@ -204,26 +217,45 @@ export async function importViralVideosAction(_: BulkImportState, formData: Form
     }
     if (!error) created.push(link);
     else if (error.code === "23505") duplicates.push(link);
-    else failed.push(link);
+    else {
+      failed.push(link);
+      productLinks.delete(videoId);
+    }
   });
 
-  // 4) Cada vídeo (novo ou que já estava sem produto) vai para o marketplace como produto rascunho.
+  // 4) Cada vídeo vira produto no marketplace. Com link do TikTok Shop, o produto já é publicado.
   const products = await ensureProductsForVideos(supabase, ids);
-  if (created.length || products.created || products.linked) {
+  let published = 0;
+  if (!products.unavailable) {
+    for (const [videoId, url] of productLinks) {
+      const { data, error } = await supabase
+        .from("products")
+        .update({ affiliate_program_url: url, source_platform: "TikTok Shop", is_published: true, needs_review: false })
+        .eq("source_tiktok_video_id", videoId)
+        .select("id");
+      if (!error && data?.length) published++;
+    }
+  }
+  if (created.length || products.created || products.linked || published) {
     revalidateShowcase();
     revalidateMarketplace();
   }
-  const productsLine = productSyncMessage(products);
+
+  const withoutProduct = created.length - [...productLinks.keys()].filter((id) => toCreate.has(id)).length;
   const parts = [
-    `${created.length} ${created.length === 1 ? "vídeo criado" : "vídeos criados"} como rascunho`,
+    published ? `${published} ${published === 1 ? "produto publicado" : "produtos publicados"} no marketplace` : "",
+    created.length ? `${created.length} ${created.length === 1 ? "vídeo novo" : "vídeos novos"} na vitrine` : "",
+    withoutProduct > 0 ? `${withoutProduct} sem link do produto (ficaram em rascunho)` : "",
     duplicates.length ? `${duplicates.length} já estavam na vitrine` : "",
     invalid.length ? `${invalid.length} ${invalid.length === 1 ? "link inválido" : "links inválidos"}` : "",
     failed.length ? `${failed.length} sem resposta do TikTok` : "",
   ].filter(Boolean);
+  const productsLine = products.unavailable ? productSyncMessage(products) : "";
   return {
-    ok: created.length > 0 || products.created + products.linked > 0,
-    message: `${parts.join(", ")}.${productsLine ? ` ${productsLine}.` : ""}`,
-    summary: { created, duplicates, invalid, failed } };
+    ok: created.length > 0 || published > 0 || products.created + products.linked > 0,
+    message: `${parts.join(", ") || "Nada novo para importar"}.${productsLine ? ` ${productsLine}` : ""}`,
+    summary: { created, duplicates, invalid, failed },
+  };
 }
 
 /** Vídeos que já estão na vitrine sem produto vão para o marketplace como rascunho para revisar. */

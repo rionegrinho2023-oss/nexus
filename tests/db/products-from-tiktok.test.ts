@@ -54,6 +54,22 @@ describe("produto vindo do vídeo do TikTok", () => {
     expect(ok).toHaveLength(1);
   });
 
+  it("produto do TikTok com link do produto publica sem preço e sem comissão", async () => {
+    const [p] = await as<{ id: string }>("authenticated", ADMIN, draftSql, ["kit-pinceis-55555555", "7300000000055555555"]);
+    const ok = await as("authenticated", ADMIN, `update public.products set affiliate_program_url = 'https://vm.tiktok.com/ZMabc/', is_published = true where id = $1 returning id`, [p.id]);
+    expect(ok).toHaveLength(1);
+    const seen = await as("authenticated", A, `select price_cents, commission_cents from public.products where id = $1`, [p.id]);
+    expect(seen).toEqual([{ price_cents: null, commission_cents: null }]);
+  });
+
+  it("produto comum com link mas sem preço continua sem poder publicar", async () => {
+    expect(
+      await errorOf(
+        as("authenticated", ADMIN, `insert into public.products (slug, name, source_platform, affiliate_program_url, is_published) values ('manual-x', 'Manual', 'Shopee', 'https://shopee.com.br/x', true)`),
+      ),
+    ).toContain("products_published_has_price");
+  });
+
   it("o mesmo vídeo não cria dois produtos", async () => {
     await as("authenticated", ADMIN, draftSql, ["kit-pinceis-33333333", "7300000000033333333"]);
     expect(await errorOf(as("authenticated", ADMIN, draftSql, ["kit-pinceis-33333333-b", "7300000000033333333"]))).toContain("duplicate");
@@ -70,7 +86,7 @@ describe("produto vindo do vídeo do TikTok", () => {
 
   it("usuário comum não cria produto nem vê rascunho", async () => {
     expect(await errorOf(as("authenticated", A, draftSql, ["kit-u", "7300000000055555555"]))).not.toBeNull();
-    const rows = await as("authenticated", A, `select id from public.products where needs_review`);
+    const rows = await as("authenticated", A, `select id from public.products where needs_review and not is_published`);
     expect(rows).toHaveLength(0);
   });
 });

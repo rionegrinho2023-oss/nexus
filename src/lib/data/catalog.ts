@@ -46,13 +46,13 @@ export async function listProducts(filters: MarketplaceFilters) {
 
   switch (filters.ordenar) {
     case "comissao":
-      query = query.order("commission_cents", { ascending: false });
+      query = query.order("commission_cents", { ascending: false, nullsFirst: false });
       break;
     case "menor-preco":
-      query = query.order("price_cents", { ascending: true });
+      query = query.order("price_cents", { ascending: true, nullsFirst: false });
       break;
     case "maior-preco":
-      query = query.order("price_cents", { ascending: false });
+      query = query.order("price_cents", { ascending: false, nullsFirst: false });
       break;
     case "recentes":
       query = query.order("created_at", { ascending: false });

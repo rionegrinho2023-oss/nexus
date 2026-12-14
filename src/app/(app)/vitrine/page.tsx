@@ -8,9 +8,11 @@ import { EmptyState, PageHeader } from "@/components/app/page-header";
 import { Pager } from "@/components/catalog/pager";
 import { Select } from "@/components/catalog/select";
 import { ViralCard } from "@/components/viral/viral-card";
+import { LockedViralCard, ViralUpsell } from "@/components/viral/locked-card";
+import { getEntitlements } from "@/lib/billing/access";
 import { isCurrentUserAdmin, requireUser } from "@/lib/auth/dal";
 import { listCategories, PAGE_SIZE } from "@/lib/data/catalog";
-import { listViralVideos } from "@/lib/data/viral";
+import { listFreeViralVideoIds, listViralVideos } from "@/lib/data/viral";
 import { SLUG_RE } from "@/lib/slug";
 import { firstParams, VIRAL_ORDERS } from "@/lib/validation/catalog";
 
@@ -27,8 +29,12 @@ const filtersSchema = z.object({
 export default async function ViralShowcasePage({ searchParams }: PageProps<"/vitrine">) {
   await requireUser();
   const f = filtersSchema.parse(firstParams(await searchParams));
-  const [{ videos, total, failed }, categories, isAdmin] = await Promise.all([listViralVideos(f), listCategories(), isCurrentUserAdmin()]);
+  const [{ videos, total, failed }, categories, isAdmin, ent] = await Promise.all([listViralVideos(f), listCategories(), isCurrentUserAdmin(), getEntitlements()]);
   const hasFilters = Boolean(f.q || f.categoria);
+  // Assinante (ou admin, ou pagamentos ainda desligados) vê tudo. Quem não assina vê só os achados mais novos.
+  const full = Boolean(ent?.canUseAi);
+  const freeIds = full ? null : await listFreeViralVideoIds();
+  const lockedCount = freeIds ? Math.max(0, total - videos.filter((v) => freeIds.has(v.id)).length) : 0;
 
   return (
     <>
@@ -76,13 +82,12 @@ export default async function ViralShowcasePage({ searchParams }: PageProps<"/vi
         </div>
       </form>
 
+      {freeIds && !failed && total > 0 && <ViralUpsell free={freeIds.size} locked={lockedCount} />}
       {failed && <Alert>Não foi possível carregar a vitrine.</Alert>}
       <p className="mb-3 text-sm text-muted">{total === 1 ? "1 vídeo" : `${total.toLocaleString("pt-BR")} vídeos`}</p>
       {videos.length ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {videos.map((v) => (
-            <ViralCard key={v.id} video={v} isAdmin={isAdmin} />
-          ))}
+          {videos.map((v) => (freeIds && !freeIds.has(v.id) ? <LockedViralCard key={v.id} /> : <ViralCard key={v.id} video={v} isAdmin={isAdmin} />))}
         </div>
       ) : (
         !failed && (

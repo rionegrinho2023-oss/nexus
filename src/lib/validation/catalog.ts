@@ -24,6 +24,7 @@ const money = (label: string) =>
   z
     .string({ error: `Informe ${label}.` })
     .transform((v, ctx) => {
+      if (!v.trim()) return null; // em branco = não informado (nunca vira R$ 0,00)
       const cents = parseBRLToCents(v);
       if (cents === null) {
         ctx.addIssue({ code: "custom", message: `Valor inválido para ${label}. Ex.: 129,90` });
@@ -32,7 +33,7 @@ const money = (label: string) =>
       return cents;
     });
 
-export const PLATFORMS = ["Hotmart", "Kiwify", "Eduzz", "Monetizze", "Braip", "Amazon", "Shopee", "Mercado Livre", "Magalu", "AliExpress", "Outra"] as const;
+export const PLATFORMS = ["Hotmart", "Kiwify", "Eduzz", "Monetizze", "Braip", "Amazon", "Shopee", "Mercado Livre", "Magalu", "AliExpress", "TikTok Shop", "Outra"] as const;
 export const PRODUCT_TYPES = { physical: "Físico", digital: "Digital" } as const;
 
 const checkbox = z.preprocess((v) => v === "on" || v === "true", z.boolean());
@@ -45,8 +46,8 @@ export const productSchema = z
     description: z.string().trim().max(5000, "Descrição muito longa.").optional().default(""),
     imageUrl: httpsUrl("Imagem"),
     affiliateProgramUrl: httpsUrl("Programa de afiliados"),
-    price: money("o preço"),
-    commission: money("a comissão"),
+    price: money("o preço").optional().transform((v) => v ?? null),
+    commission: money("a comissão").optional().transform((v) => v ?? null),
     platform: z.enum(PLATFORMS, { error: "Escolha a plataforma." }),
     productType: z.enum(["physical", "digital"], { error: "Escolha o tipo." }),
     isPublished: checkbox,
@@ -54,7 +55,11 @@ export const productSchema = z
   })
   .transform((d) => ({ ...d, slug: slugify(d.slug || d.name) }))
   .refine((d) => SLUG_RE.test(d.slug), { path: ["slug"], message: "Endereço inválido. Use letras, números e hífen." })
-  .refine((d) => d.commission <= d.price, { path: ["commission"], message: "A comissão não pode ser maior que o preço." });
+  .refine((d) => d.price === null || d.commission === null || d.commission <= d.price, { path: ["commission"], message: "A comissão não pode ser maior que o preço." })
+  .refine((d) => !d.isPublished || (d.price !== null && d.commission !== null) || Boolean(d.affiliateProgramUrl), {
+    path: ["price"],
+    message: "Para publicar, preencha o preço e a comissão (ou o link do produto, para produto do TikTok Shop).",
+  });
 
 export const categorySchema = z
   .object({

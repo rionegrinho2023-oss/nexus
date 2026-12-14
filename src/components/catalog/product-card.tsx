@@ -29,14 +29,16 @@ export function ProductCard({ product, isFavorite }: { product: Product; isFavor
         <div className="mt-auto flex items-end justify-between gap-2 pt-3">
           <div>
             <p className="text-xs text-muted">Preço</p>
-            <p className="font-semibold">{formatBRL(product.price_cents)}</p>
+            <p className="font-semibold">{product.price_cents == null ? "Ver no TikTok Shop" : formatBRL(product.price_cents)}</p>
           </div>
-          <div className="text-right">
-            <p className="text-xs text-muted">Comissão</p>
-            <p className="font-bold text-brand">
-              {formatBRL(product.commission_cents)} <span className="text-xs font-medium text-brand-300">({pct.toLocaleString("pt-BR")}%)</span>
-            </p>
-          </div>
+          {product.commission_cents != null && (
+            <div className="text-right">
+              <p className="text-xs text-muted">Comissão</p>
+              <p className="font-bold text-brand">
+                {formatBRL(product.commission_cents)} <span className="text-xs font-medium text-brand-300">({pct.toLocaleString("pt-BR")}%)</span>
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </article>

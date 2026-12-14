@@ -63,7 +63,8 @@ export default async function RadarPage({ searchParams }: PageProps<"/radar">) {
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{product.name}</p>
                   <p className="text-xs text-muted">
-                    Comissão {formatBRL(product.commission_cents)} · {product.source_platform}
+                    {product.commission_cents != null && <>Comissão {formatBRL(product.commission_cents)} · </>}
+                    {product.source_platform}
                   </p>
                   {product.is_demo && <DemoBadge className="mt-1" label="Produto demonstrativo" />}
                 </div>

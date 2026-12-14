@@ -27,9 +27,10 @@ export function BulkImportForm() {
   return (
     <form action={action} className="card grid gap-4 p-5" noValidate>
       <div>
-        <h2 className="font-semibold">Colar vários links do TikTok</h2>
+        <h2 className="font-semibold">Colar links do TikTok</h2>
         <p className="mt-1 text-sm text-muted">
-          Um link por linha, até {MAX_BULK_LINKS}. O título, o @ e a capa vêm do próprio TikTok. Cada vídeo entra como rascunho e já vira um produto rascunho no marketplace, com preço e comissão em branco para você preencher.
+          Cole o link do vídeo e, na linha de baixo, o link do produto no TikTok Shop (em “Compartilhar” no produto). Até {MAX_BULK_LINKS} vídeos.
+          Com o link do produto, o vídeo e o produto já vão publicados para o marketplace. Sem ele, ficam em rascunho.
         </p>
       </div>
       {state.error && <Alert>{state.error}</Alert>}
@@ -37,21 +38,21 @@ export function BulkImportForm() {
       <TextArea
         label="Links dos vídeos"
         name="links"
-        rows={6}
-        maxLength={20000}
-        placeholder={"https://www.tiktok.com/@perfil/video/123...\nhttps://vm.tiktok.com/ZM..."}
+        rows={8}
+        maxLength={40000}
+        placeholder={"https://www.tiktok.com/@perfil/video/123...\nhttps://vm.tiktok.com/ZM... (link do produto)\n\nhttps://vm.tiktok.com/ZM... (outro vídeo)\nhttps://vm.tiktok.com/ZM... (produto dele)"}
         errors={state.fieldErrors?.links}
       />
       {s && (
         <div className="grid gap-1">
-          <LinkList title="Criados como rascunho" links={s.created} tone="text-success" />
+          <LinkList title="Vídeos novos" links={s.created} tone="text-success" />
           <LinkList title="Já estavam na vitrine" links={s.duplicates} tone="text-ink-soft" />
           <LinkList title="Links inválidos" links={s.invalid} tone="text-danger" />
           <LinkList title="Sem resposta do TikTok (vídeo privado, removido ou fora do ar)" links={s.failed} tone="text-danger" />
         </div>
       )}
       <SubmitButton className="justify-self-start" pendingLabel="Buscando no TikTok...">
-        Adicionar todos
+        Importar e publicar
       </SubmitButton>
     </form>
   );

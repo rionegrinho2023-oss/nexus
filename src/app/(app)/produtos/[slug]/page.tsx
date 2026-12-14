@@ -63,26 +63,39 @@ export default async function ProductPage({ params }: PageProps<"/produtos/[slug
           <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{product.name}</h1>
           {product.is_demo && <p className="mt-2 text-sm text-amber-200">Produto demonstrativo: preço e comissão são ilustrativos.</p>}
 
-          <div className="mt-5 grid grid-cols-3 gap-3">
-            <div className="card p-4">
+          {product.price_cents == null || product.commission_cents == null ? (
+            <div className="card mt-5 p-4">
               <p className="text-xs text-muted">Preço</p>
-              <p className="mt-1 text-lg font-bold">{formatBRL(product.price_cents)}</p>
+              {product.affiliate_program_url ? (
+                <a href={product.affiliate_program_url} target="_blank" rel="noopener noreferrer nofollow" className="mt-1 inline-flex items-center gap-1 text-lg font-bold text-brand hover:underline">
+                  Ver no TikTok Shop <ExternalLink className="size-4" />
+                </a>
+              ) : (
+                <p className="mt-1 text-lg font-bold">{formatBRL(product.price_cents)}</p>
+              )}
             </div>
-            <div className="card border-brand/30 bg-brand/5 p-4">
-              <p className="text-xs text-muted">Comissão</p>
-              <p className="mt-1 text-lg font-bold text-brand">{formatBRL(product.commission_cents)}</p>
+          ) : (
+            <div className="mt-5 grid grid-cols-3 gap-3">
+              <div className="card p-4">
+                <p className="text-xs text-muted">Preço</p>
+                <p className="mt-1 text-lg font-bold">{formatBRL(product.price_cents)}</p>
+              </div>
+              <div className="card border-brand/30 bg-brand/5 p-4">
+                <p className="text-xs text-muted">Comissão</p>
+                <p className="mt-1 text-lg font-bold text-brand">{formatBRL(product.commission_cents)}</p>
+              </div>
+              <div className="card p-4">
+                <p className="text-xs text-muted">Percentual</p>
+                <p className="mt-1 text-lg font-bold">{pct.toLocaleString("pt-BR")}%</p>
+              </div>
             </div>
-            <div className="card p-4">
-              <p className="text-xs text-muted">Percentual</p>
-              <p className="mt-1 text-lg font-bold">{pct.toLocaleString("pt-BR")}%</p>
-            </div>
-          </div>
+          )}
 
           <div className="mt-5 flex flex-wrap gap-2">
             <FavoriteButton productId={product.id} productName={product.name} initial={state.isFavorite} withLabel />
             {product.affiliate_program_url && (
               <a href={product.affiliate_program_url} target="_blank" rel="noopener noreferrer nofollow" className={buttonClasses("secondary", "md")}>
-                <ExternalLink className="size-4" /> Programa de afiliados
+                <ExternalLink className="size-4" /> {product.source_platform === "TikTok Shop" ? "Abrir no TikTok Shop" : "Programa de afiliados"}
               </a>
             )}
             <Link href={`/studio?produto=${product.id}`} className={buttonClasses("outline", "md")}>

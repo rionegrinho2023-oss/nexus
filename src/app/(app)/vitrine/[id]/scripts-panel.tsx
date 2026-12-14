@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Clapperboard, ListOrdered, Mic, Sparkles, Zap } from "lucide-react";
+import Link from "next/link";
+import { Clapperboard, ListOrdered, Lock, Mic, Sparkles, Zap } from "lucide-react";
 import { StudioResult } from "@/components/ai/studio-result";
 import { Alert, Field, SelectField, SubmitButton, TextArea } from "@/components/ui/form";
 import { cn } from "@/lib/utils";
@@ -19,6 +20,7 @@ export function ScriptsPanel({
   balance,
   disabled,
   disabledReason,
+  maxCount,
 }: {
   videoId: string;
   videoProduct: { name: string; image_url: string | null } | null;
@@ -26,6 +28,8 @@ export function ScriptsPanel({
   balance: number;
   disabled: boolean;
   disabledReason?: string;
+  /** Sem assinatura: só 1 roteiro por vez. */
+  maxCount?: number;
 }) {
   const [state, action] = useActionState<ScriptsState, FormData>(generateViralScriptsAction, {});
   const [count, setCount] = useState<number>(1);
@@ -115,7 +119,21 @@ export function ScriptsPanel({
               <span className="grid size-6 place-items-center rounded-full bg-brand text-xs text-white">2</span> Quantos roteiros?
             </h3>
             <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Quantidade de roteiros">
-              {SCRIPT_COUNTS.map((n) => (
+              {SCRIPT_COUNTS.map((n) => {
+                const locked = maxCount !== undefined && n > maxCount;
+                if (locked)
+                  return (
+                    <Link key={n} href="/assinatura" className="relative grid rounded-xl border border-dashed border-line-strong p-3 text-left hover:border-brand">
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span>
+                          <span className="text-2xl font-bold">{n}</span> roteiros
+                        </span>
+                        <Lock className="size-4 text-brand" />
+                      </span>
+                      <span className="mt-1 block text-xs text-brand">Assine para liberar</span>
+                    </Link>
+                  );
+                return (
                 <button
                   key={n}
                   type="button"
@@ -136,7 +154,8 @@ export function ScriptsPanel({
                   </span>
                   <span className="mt-1 block text-xs text-muted">{COUNT_HINT[n]}</span>
                 </button>
-              ))}
+                );
+              })}
             </div>
             {e.count && <p className="text-xs text-danger">{e.count[0]}</p>}
           </section>

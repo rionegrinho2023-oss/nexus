@@ -17,7 +17,7 @@ import {
 } from "@/lib/ai/prompts";
 import { takeAiQuota } from "@/lib/ai/quota";
 import { getProductContext } from "@/lib/data/ai";
-import { getStoredViralInsight, getViralVideo, type ViralInsight, type ViralVideoDetail } from "@/lib/data/viral";
+import { getStoredViralInsight, getViralVideo, listFreeViralVideoIds, type ViralInsight, type ViralVideoDetail } from "@/lib/data/viral";
 import { getVideoBalance } from "@/lib/data/video";
 import { env } from "@/lib/env.server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -36,8 +36,7 @@ function videoContext(v: ViralVideoDetail): ViralVideoContext {
 export async function generateViralScriptsAction(_: ScriptsState, formData: FormData): Promise<ScriptsState> {
   const user = await requireUser();
   if (!isAiConfigured()) return { error: "A IA ainda não foi configurada neste servidor." };
-  const noAccess = await aiAccessError();
-  if (noAccess) return { error: noAccess };
+  const noPlan = Boolean(await aiAccessError());
 
   const parsed = viralScriptsSchema.safeParse({
     videoId: formData.get("videoId"),
@@ -53,6 +52,9 @@ export async function generateViralScriptsAction(_: ScriptsState, formData: Form
   // RLS: só devolve vídeo publicado (ou qualquer um para o admin).
   const video = await getViralVideo(input.videoId);
   if (!video) return { error: "Esse vídeo não está mais na vitrine." };
+  // Sem assinatura: 1 roteiro por vez, só nos achados liberados (o crédito continua sendo cobrado).
+  if (noPlan && input.count > 1) return { error: "Assine o PRO ou o PLUS para gerar 3 ou 5 roteiros de uma vez." };
+  if (noPlan && !(await listFreeViralVideoIds()).has(video.id)) return { error: "Este achado é para assinantes. Assine para gerar roteiros com ele." };
 
   let product: ProductContext | null = null;
   let productId: string | null = null;
@@ -67,6 +69,9 @@ export async function generateViralScriptsAction(_: ScriptsState, formData: Form
   }
 
   const balance = await getVideoBalance(user.id);
+  if (noPlan && balance < input.count) {
+    return { error: "Os créditos para gerar roteiros vêm com a assinatura. Assine o PRO ou o PLUS e gere seus roteiros agora.", balance };
+  }
   if (balance < input.count) {
     return { error: `Você precisa de ${input.count} crédito(s) e tem ${balance}. Escolha menos roteiros ou recarregue em Assinatura.`, balance };
   }
@@ -119,13 +124,13 @@ export async function generateViralInsightAction(_: InsightState, formData: Form
   const id = String(formData.get("videoId") ?? "");
   const video = /^[0-9a-f-]{36}$/i.test(id) ? await getViralVideo(id) : null;
   if (!video) return { error: "Esse vídeo não está mais na vitrine." };
+  // Sem assinatura, o insight só abre nos achados liberados.
+  if ((await aiAccessError()) && !(await listFreeViralVideoIds()).has(video.id)) return { error: "Este achado é para assinantes." };
 
   const stored = await getStoredViralInsight(video.id, video.updated_at);
   if (stored) return { ok: true, insight: stored };
 
   if (!isAiConfigured()) return { error: "A IA ainda não foi configurada neste servidor." };
-  const noAccess = await aiAccessError();
-  if (noAccess) return { error: noAccess };
   const quota = await takeAiQuota("vitrine");
   if (!quota.ok) return { error: quota.error };
 

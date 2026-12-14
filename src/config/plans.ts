@@ -25,7 +25,7 @@ export const PLANS: Plan[] = [
     id: "pro",
     name: "PRO",
     tagline: "Perfeito para começar",
-    priceCents: 6000,
+    priceCents: 2900,
     videoGenerationsPerMonth: 10,
     features: [
       "Marketplace completo",
@@ -40,7 +40,7 @@ export const PLANS: Plan[] = [
     id: "plus",
     name: "PLUS",
     tagline: "Para quem quer escalar",
-    priceCents: 12900,
+    priceCents: 4999,
     videoGenerationsPerMonth: 35,
     highlighted: true,
     features: [

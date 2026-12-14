@@ -83,7 +83,7 @@ Segredos ficam só no `.env.local` (ignorado pelo git). Nunca cole chaves em cha
 
 1. No **SQL Editor**, rode `supabase/migrations/20261214030000_billing_analytics.sql` (depois das anteriores).
 2. No Stripe (comece em **modo de teste**, chaves `sk_test_...`):
-   - Crie dois produtos com preço **recorrente mensal em BRL**: PRO R$ 60 e PLUS R$ 129.
+   - Crie dois produtos com preço **recorrente mensal em BRL**: PRO R$ 29 e PLUS R$ 49,99.
      Copie os IDs dos preços (`price_...`).
    - Em **Developers > Webhooks**, crie o endpoint `https://SEU_SITE/api/stripe/webhook` com os
      eventos `checkout.session.completed`, `customer.subscription.created`,

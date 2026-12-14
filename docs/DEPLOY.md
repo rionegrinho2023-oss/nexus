@@ -50,7 +50,7 @@ Guia para colocar o NEXUS no ar com **Vercel** (site), **Supabase** (contas e ba
 
 ## 3. Stripe
 
-1. Crie os produtos com preço **recorrente mensal em BRL**: PRO R$ 60 e PLUS R$ 129.
+1. Crie os produtos com preço **recorrente mensal em BRL**: PRO R$ 29 e PLUS R$ 49,99.
 2. **Developers > Webhooks > Add endpoint**: `https://SEU_DOMINIO/api/stripe/webhook`, com os
    eventos `checkout.session.completed`, `customer.subscription.created`,
    `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`,

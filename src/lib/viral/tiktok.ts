@@ -57,14 +57,14 @@ export function safeTikTokUrl(raw: string): URL | null {
 
 /**
  * Número do vídeo (e o @, quando está no caminho) de um link completo do TikTok.
- * Aceita /@perfil/video/123... e o formato antigo /v/123....html.
+ * Aceita /@perfil/video/123..., /video/123... (sem o @) e o formato antigo /v/123....html.
  */
 export function extractTikTokVideo(raw: string): { videoId: string; handle: string | null } | null {
   const full = parseTikTokUrl(raw);
   if (full) return { videoId: full.videoId, handle: full.handle };
   const u = safeTikTokUrl(raw);
   if (!u || !["www.tiktok.com", "tiktok.com", "m.tiktok.com"].includes(u.hostname.toLowerCase())) return null;
-  const m = /^\/v\/([0-9]{8,25})(?:\.html)?\/?$/.exec(u.pathname);
+  const m = /^\/(?:v|video)\/([0-9]{8,25})(?:\.html)?\/?$/.exec(u.pathname);
   return m ? { videoId: m[1], handle: null } : null;
 }
 

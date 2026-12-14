@@ -10,6 +10,7 @@ import { viralMetricsSchema } from "@/lib/validation/viral";
 import { allowAttempt, TOO_MANY } from "@/lib/security/rate-limit";
 import { MAX_BULK_LINKS, pairLinks, parseTikTokUrl, safeTikTokProductUrl, splitLinks } from "@/lib/viral/tiktok";
 import { parseBRLToCents } from "@/lib/money";
+import { MAX_IMPORT_JSON_BYTES, parseImportJson } from "@/lib/viral/import-json";
 import { fetchTikTokOembed, resolveTikTokLink } from "@/lib/viral/tiktok-fetch";
 import { ensureProductsForVideos, productSyncMessage } from "@/lib/viral/products-from-videos";
 
@@ -149,28 +150,59 @@ type ImportItem = { link: string; videoId: string; handle: string | null; produc
 
 const MAX_ROW_FIELD = 2048;
 
-/** Linhas da tela de importação: link do vídeo, link do produto, nome e preço (os dois últimos digitados pelo admin). */
+type RowInput = { video: string; product: string; name: string; price: string };
+type Row = { video: string; product: string | null; name: string | null; priceCents: number | null };
+
+/** Confere uma linha: link do vídeo, link do produto do TikTok, nome e preço (os dois últimos informados pelo admin). */
+function checkRow(r: RowInput, label: string): { row?: Row; error?: string; empty?: boolean } {
+  const video = r.video.trim().slice(0, MAX_ROW_FIELD);
+  const productRaw = r.product.trim();
+  const name = r.name.replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 160) || null;
+  const priceRaw = r.price.trim();
+  if (!video && !productRaw && !name && !priceRaw) return { empty: true };
+  if (!video) return { error: `${label}: falta o link do vídeo.` };
+  const product = productRaw ? safeTikTokProductUrl(productRaw) : null;
+  if (productRaw && !product) return { error: `${label}: o link do produto precisa ser do TikTok (https).` };
+  const priceCents = priceRaw ? parseBRLToCents(priceRaw) : null;
+  if (priceRaw && priceCents === null) return { error: `${label}: preço inválido. Ex.: 49,90` };
+  return { row: { video, product, name, priceCents } };
+}
+
+/** Linhas da tela de importação. */
 function readRows(formData: FormData) {
   const videos = formData.getAll("video").map(String);
   const products = formData.getAll("product").map(String);
   const names = formData.getAll("name").map(String);
   const prices = formData.getAll("price").map(String);
-  const rows: { video: string; product: string | null; name: string | null; priceCents: number | null }[] = [];
+  const rows: Row[] = [];
   const errors: string[] = [];
-  videos.forEach((raw, i) => {
-    const video = raw.trim().slice(0, MAX_ROW_FIELD);
-    const productRaw = (products[i] ?? "").trim();
-    const name = (names[i] ?? "").replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 160) || null;
-    const priceRaw = (prices[i] ?? "").trim();
-    if (!video && !productRaw && !name && !priceRaw) return; // linha vazia
-    if (!video) return errors.push(`Linha ${i + 1}: falta o link do vídeo.`);
-    const product = productRaw ? safeTikTokProductUrl(productRaw) : null;
-    if (productRaw && !product) return errors.push(`Linha ${i + 1}: o link do produto precisa ser do TikTok (https).`);
-    const priceCents = priceRaw ? parseBRLToCents(priceRaw) : null;
-    if (priceRaw && priceCents === null) return errors.push(`Linha ${i + 1}: preço inválido. Ex.: 49,90`);
-    rows.push({ video, product, name, priceCents });
+  videos.forEach((video, i) => {
+    const c = checkRow({ video, product: products[i] ?? "", name: names[i] ?? "", price: prices[i] ?? "" }, `Linha ${i + 1}`);
+    if (c.row) rows.push(c.row);
+    else if (c.error) errors.push(c.error);
   });
   return { rows, errors };
+}
+
+/** JSON colado ou enviado como arquivo. Itens com problema ficam de fora e aparecem no resumo. */
+async function readJson(formData: FormData): Promise<{ rows: Row[]; skipped: string[] } | { error: string }> {
+  const file = formData.get("jsonFile");
+  let text = String(formData.get("json") ?? "").trim();
+  if (file instanceof File && file.size > 0) {
+    if (file.size > MAX_IMPORT_JSON_BYTES) return { error: `Arquivo muito grande (máx. ${MAX_IMPORT_JSON_BYTES / 1000} KB).` };
+    text = (await file.text()).trim();
+  }
+  if (!text) return { error: "Escolha o arquivo JSON ou cole o conteúdo dele." };
+  const parsed = parseImportJson(text, MAX_BULK_LINKS);
+  if ("error" in parsed) return parsed;
+  const rows: Row[] = [];
+  const skipped = [...parsed.skipped];
+  parsed.rows.forEach((r, i) => {
+    const c = checkRow(r, r.video.trim().slice(0, 120) || `Item ${i + 1}`);
+    if (c.row) rows.push(c.row);
+    else if (c.error) skipped.push(c.error);
+  });
+  return { rows, skipped };
 }
 
 /**
@@ -184,11 +216,20 @@ function readRows(formData: FormData) {
 export async function importViralVideosAction(_: BulkImportState, formData: FormData): Promise<BulkImportState> {
   const admin = await requireAdmin();
   const rowMode = formData.has("video");
+  const jsonMode = formData.has("json") || formData.has("jsonFile");
   let items: { link: string; product: string | null; name: string | null; priceCents: number | null }[] = [];
   const invalid: string[] = [];
   const resolved = new Map<string, { videoId: string; handle: string | null } | null>();
 
-  if (rowMode) {
+  if (jsonMode) {
+    const read = await readJson(formData);
+    if ("error" in read) return { error: read.error };
+    invalid.push(...read.skipped);
+    if (!read.rows.length) return { error: "Nenhum item do JSON tem link de vídeo válido.", summary: { created: [], duplicates: [], invalid, failed: [] } };
+    if (!(await allowAttempt("viral_import_user", admin.id))) return { error: TOO_MANY };
+    for (const [link, v] of await inBatches([...new Set(read.rows.map((r) => r.video))], 5, async (l) => [l, await resolveTikTokLink(l)] as const)) resolved.set(link, v);
+    items = read.rows.map((r) => ({ link: r.video, product: r.product, name: r.name, priceCents: r.priceCents }));
+  } else if (rowMode) {
     const { rows, errors } = readRows(formData);
     if (errors.length) return { error: errors.slice(0, 5).join(" ") };
     if (!rows.length) return { error: "Preencha pelo menos o link de um vídeo." };

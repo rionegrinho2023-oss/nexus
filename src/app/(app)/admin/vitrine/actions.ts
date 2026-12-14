@@ -8,7 +8,8 @@ import { toFieldErrors, type FormState } from "@/lib/validation/auth";
 import { viralVideoSchema } from "@/lib/validation/catalog";
 import { viralMetricsSchema } from "@/lib/validation/viral";
 import { allowAttempt, TOO_MANY } from "@/lib/security/rate-limit";
-import { MAX_BULK_LINKS, pairLinks, parseTikTokUrl, splitLinks } from "@/lib/viral/tiktok";
+import { MAX_BULK_LINKS, pairLinks, parseTikTokUrl, safeTikTokProductUrl, splitLinks } from "@/lib/viral/tiktok";
+import { parseBRLToCents } from "@/lib/money";
 import { fetchTikTokOembed, resolveTikTokLink } from "@/lib/viral/tiktok-fetch";
 import { ensureProductsForVideos, productSyncMessage } from "@/lib/viral/products-from-videos";
 
@@ -136,45 +137,100 @@ async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promis
   return out;
 }
 
+type ImportItem = { link: string; videoId: string; handle: string | null; product: string | null; name: string | null; priceCents: number | null };
+
+const MAX_ROW_FIELD = 2048;
+
+/** Linhas da tela de importação: link do vídeo, link do produto, nome e preço (os dois últimos digitados pelo admin). */
+function readRows(formData: FormData) {
+  const videos = formData.getAll("video").map(String);
+  const products = formData.getAll("product").map(String);
+  const names = formData.getAll("name").map(String);
+  const prices = formData.getAll("price").map(String);
+  const rows: { video: string; product: string | null; name: string | null; priceCents: number | null }[] = [];
+  const errors: string[] = [];
+  videos.forEach((raw, i) => {
+    const video = raw.trim().slice(0, MAX_ROW_FIELD);
+    const productRaw = (products[i] ?? "").trim();
+    const name = (names[i] ?? "").replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 160) || null;
+    const priceRaw = (prices[i] ?? "").trim();
+    if (!video && !productRaw && !name && !priceRaw) return; // linha vazia
+    if (!video) return errors.push(`Linha ${i + 1}: falta o link do vídeo.`);
+    const product = productRaw ? safeTikTokProductUrl(productRaw) : null;
+    if (productRaw && !product) return errors.push(`Linha ${i + 1}: o link do produto precisa ser do TikTok (https).`);
+    const priceCents = priceRaw ? parseBRLToCents(priceRaw) : null;
+    if (priceRaw && priceCents === null) return errors.push(`Linha ${i + 1}: preço inválido. Ex.: 49,90`);
+    rows.push({ video, product, name, priceCents });
+  });
+  return { rows, errors };
+}
+
 /**
- * Vários links do TikTok de uma vez, em pares: link do vídeo e, na linha de baixo, o link do
- * produto no TikTok Shop. Título, @ e capa vêm do oEmbed oficial. Com link do produto, o vídeo e o
- * produto são publicados na hora (preço "Ver no TikTok Shop", sem comissão: o TikTok não informa).
- * Sem link do produto, os dois entram como rascunho. Nada de métricas nem de raspar páginas.
+ * Importa vídeos do TikTok. Duas formas na mesma tela:
+ * - linhas com link do vídeo, link do produto, nome e preço (nome e preço digitados pelo admin);
+ * - texto com o link do vídeo e, na linha de baixo, o link do produto.
+ * Título, @ e capa vêm do oEmbed oficial. O nome e o preço do produto não são lidos do TikTok Shop:
+ * os termos do TikTok proíbem extrair dados das páginas, então quem informa é o admin.
+ * Com link do produto, vídeo e produto são publicados na hora. Comissão nunca é inventada.
  */
 export async function importViralVideosAction(_: BulkImportState, formData: FormData): Promise<BulkImportState> {
   const admin = await requireAdmin();
-  const raw = String(formData.get("links") ?? "");
-  if (raw.length > 40_000) return { fieldErrors: { links: ["Texto muito longo. Cole até 50 vídeos."] } };
-  const links = splitLinks(raw, false);
-  if (!links.length) return { fieldErrors: { links: ["Cole pelo menos um link do TikTok."] } };
-  if (links.length > MAX_BULK_LINKS * 2) return { fieldErrors: { links: [`Cole até ${MAX_BULK_LINKS} vídeos por vez, cada um com o link do produto embaixo.`] } };
-  if (!(await allowAttempt("viral_import_user", admin.id))) return { error: TOO_MANY };
+  const rowMode = formData.has("video");
+  let items: { link: string; product: string | null; name: string | null; priceCents: number | null }[] = [];
+  const invalid: string[] = [];
+  const resolved = new Map<string, { videoId: string; handle: string | null } | null>();
 
+  if (rowMode) {
+    const { rows, errors } = readRows(formData);
+    if (errors.length) return { error: errors.slice(0, 5).join(" ") };
+    if (!rows.length) return { error: "Preencha pelo menos o link de um vídeo." };
+    if (rows.length > MAX_BULK_LINKS) return { error: `Importe até ${MAX_BULK_LINKS} vídeos por vez.` };
+    if (!(await allowAttempt("viral_import_user", admin.id))) return { error: TOO_MANY };
+    for (const [link, v] of await inBatches([...new Set(rows.map((r) => r.video))], 5, async (l) => [l, await resolveTikTokLink(l)] as const)) resolved.set(link, v);
+    items = rows.map((r) => ({ link: r.video, product: r.product, name: r.name, priceCents: r.priceCents }));
+  } else {
+    const raw = String(formData.get("links") ?? "");
+    if (raw.length > 40_000) return { fieldErrors: { links: ["Texto muito longo. Cole até 50 vídeos."] } };
+    const links = splitLinks(raw, false);
+    if (!links.length) return { fieldErrors: { links: ["Cole pelo menos um link do TikTok."] } };
+    if (links.length > MAX_BULK_LINKS * 2) return { fieldErrors: { links: [`Cole até ${MAX_BULK_LINKS} vídeos por vez, cada um com o link do produto embaixo.`] } };
+    if (!(await allowAttempt("viral_import_user", admin.id))) return { error: TOO_MANY };
+    for (const [link, v] of await inBatches([...new Set(links)], 5, async (l) => [l, await resolveTikTokLink(l)] as const)) resolved.set(link, v);
+    const paired = pairLinks(links, (l) => Boolean(resolved.get(l)));
+    if (paired.pairs.length > MAX_BULK_LINKS) return { fieldErrors: { links: [`Cole até ${MAX_BULK_LINKS} vídeos por vez (você colou ${paired.pairs.length}).`] } };
+    invalid.push(...paired.invalid);
+    items = paired.pairs.map((p) => ({ link: p.video, product: p.product, name: null, priceCents: null }));
+  }
+
+  const ready: ImportItem[] = [];
+  for (const it of items) {
+    const v = resolved.get(it.link);
+    if (!v) invalid.push(it.link);
+    else ready.push({ ...it, videoId: v.videoId, handle: v.handle });
+  }
+  return runImport(ready, invalid);
+}
+
+async function runImport(items: ImportItem[], invalid: string[]): Promise<BulkImportState> {
   const failed: string[] = [];
   const duplicates: string[] = [];
   const created: string[] = [];
 
-  // 1) Link -> número do vídeo (links curtos são seguidos só dentro do TikTok). Link que não é vídeo pode ser o produto.
-  const unique = [...new Set(links)];
-  const resolved = new Map(await inBatches(unique, 5, async (link) => [link, await resolveTikTokLink(link)] as const));
-  const { pairs, invalid } = pairLinks(links, (l) => Boolean(resolved.get(l)));
-  if (pairs.length > MAX_BULK_LINKS) return { fieldErrors: { links: [`Cole até ${MAX_BULK_LINKS} vídeos por vez (você colou ${pairs.length}).`] } };
-
-  const byId = new Map<string, { link: string; handle: string | null; product: string | null }>();
-  for (const pair of pairs) {
-    const video = resolved.get(pair.video)!;
-    const seen = byId.get(video.videoId);
-    if (!seen) byId.set(video.videoId, { link: pair.video, handle: video.handle, product: pair.product });
+  const byId = new Map<string, ImportItem>();
+  for (const it of items) {
+    const seen = byId.get(it.videoId);
+    if (!seen) byId.set(it.videoId, { ...it });
     else {
-      if (!seen.product && pair.product) seen.product = pair.product;
-      duplicates.push(pair.video);
+      seen.product ??= it.product;
+      seen.name ??= it.name;
+      seen.priceCents ??= it.priceCents;
+      duplicates.push(it.link);
     }
   }
   const ids = [...byId.keys()];
   const productLinks = new Map([...byId].filter(([, v]) => v.product).map(([id, v]) => [id, v.product as string]));
 
-  // 2) O que já está na vitrine não é criado de novo (mas recebe o link do produto, se veio).
+  // 1) O que já está na vitrine não é criado de novo (mas recebe o link do produto, se veio).
   const supabase = await createClient();
   const toCreate = new Map(byId);
   if (ids.length) {
@@ -190,7 +246,7 @@ export async function importViralVideosAction(_: BulkImportState, formData: Form
     }
   }
 
-  // 3) Título, @ e capa pelo oEmbed oficial. Com link do produto já entra publicado.
+  // 2) Título, @ e capa pelo oEmbed oficial. Com link do produto já entra publicado.
   let withThumb = true;
   await inBatches([...toCreate.entries()], 5, async ([videoId, { link, handle, product }]) => {
     const meta = await fetchTikTokOembed(videoId, handle);
@@ -223,27 +279,42 @@ export async function importViralVideosAction(_: BulkImportState, formData: Form
     }
   });
 
-  // 4) Cada vídeo vira produto no marketplace. Com link do TikTok Shop, o produto já é publicado.
+  // 3) Cada vídeo vira produto. Nome e preço digitados entram no produto; com link do TikTok Shop, publica.
   const products = await ensureProductsForVideos(supabase, ids);
   let published = 0;
+  let draftsLeft = 0;
   if (!products.unavailable) {
-    for (const [videoId, url] of productLinks) {
+    for (const [videoId, item] of byId) {
+      const typed = { ...(item.name ? { name: item.name } : {}), ...(item.priceCents !== null ? { price_cents: item.priceCents } : {}) };
+      const url = productLinks.get(videoId);
+      if (!url) {
+        if (Object.keys(typed).length) await supabase.from("products").update(typed).eq("source_tiktok_video_id", videoId);
+        continue;
+      }
+      const base = { ...typed, affiliate_program_url: url, source_platform: "TikTok Shop" };
       const { data, error } = await supabase
         .from("products")
-        .update({ affiliate_program_url: url, source_platform: "TikTok Shop", is_published: true, needs_review: false })
+        .update({ ...base, is_published: true, needs_review: false })
         .eq("source_tiktok_video_id", videoId)
         .select("id");
       if (!error && data?.length) published++;
+      else if (error?.code === "23514") {
+        // Banco ainda exige preço e comissão para publicar: guarda nome, preço e link e deixa em rascunho.
+        await supabase.from("products").update(base).eq("source_tiktok_video_id", videoId);
+        draftsLeft++;
+      }
     }
   }
-  if (created.length || products.created || products.linked || published) {
+  if (created.length || products.created || products.linked || published || draftsLeft) {
     revalidateShowcase();
     revalidateMarketplace();
   }
 
-  const withoutProduct = created.length - [...productLinks.keys()].filter((id) => toCreate.has(id)).length;
+  const createdSet = new Set(created);
+  const withoutProduct = [...toCreate].filter(([id, it]) => createdSet.has(it.link) && !productLinks.has(id)).length;
   const parts = [
     published ? `${published} ${published === 1 ? "produto publicado" : "produtos publicados"} no marketplace` : "",
+    draftsLeft ? `${draftsLeft} ${draftsLeft === 1 ? "produto ficou" : "produtos ficaram"} em rascunho até liberar a publicação sem comissão` : "",
     created.length ? `${created.length} ${created.length === 1 ? "vídeo novo" : "vídeos novos"} na vitrine` : "",
     withoutProduct > 0 ? `${withoutProduct} sem link do produto (ficaram em rascunho)` : "",
     duplicates.length ? `${duplicates.length} já estavam na vitrine` : "",

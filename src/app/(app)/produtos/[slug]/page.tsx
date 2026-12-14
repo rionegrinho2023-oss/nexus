@@ -66,12 +66,13 @@ export default async function ProductPage({ params }: PageProps<"/produtos/[slug
           {product.price_cents == null || product.commission_cents == null ? (
             <div className="card mt-5 p-4">
               <p className="text-xs text-muted">Preço</p>
+              {product.price_cents != null && <p className="mt-1 text-lg font-bold">{formatBRL(product.price_cents)}</p>}
               {product.affiliate_program_url ? (
-                <a href={product.affiliate_program_url} target="_blank" rel="noopener noreferrer nofollow" className="mt-1 inline-flex items-center gap-1 text-lg font-bold text-brand hover:underline">
+                <a href={product.affiliate_program_url} target="_blank" rel="noopener noreferrer nofollow" className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline">
                   Ver no TikTok Shop <ExternalLink className="size-4" />
                 </a>
               ) : (
-                <p className="mt-1 text-lg font-bold">{formatBRL(product.price_cents)}</p>
+                product.price_cents == null && <p className="mt-1 text-lg font-bold">{formatBRL(product.price_cents)}</p>
               )}
             </div>
           ) : (

@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   NEXUS — Design system
+   Tokens centrais. Use as classes geradas (bg-bg, text-brand, border-line…)
+   em vez de cores soltas nos componentes.
+   ========================================================================== */
+
+@theme {
+  --color-bg: #080808;
+  --color-surface: #0e0e0f;
+  --color-surface-2: #141415;
+  --color-surface-3: #1b1b1d;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-strong: rgb(255 255 255 / 0.14);
+  --color-ink: #f4f4f5;
+  --color-ink-soft: #c9c9ce;
+  --color-muted: #8e8e96;
+  --color-brand: #ff6038;
+  --color-brand-600: #ea4c25;
+  --color-brand-300: #ff9475;
+  --color-success: #34d399;
+  --color-danger: #f87171;
+  --color-warning: #fbbf24;
+
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-serif), ui-serif, Georgia, serif;
+
+  --radius-card: 1.25rem;
+
+  --shadow-glow: 0 0 0 1px rgb(255 96 56 / 0.35), 0 10px 40px -10px rgb(255 96 56 / 0.55);
+  --shadow-glow-lg: 0 0 0 1px rgb(255 96 56 / 0.4), 0 30px 80px -20px rgb(255 96 56 / 0.6);
+
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-fade-up: fade-up 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-pulse-soft: pulse-soft 3s ease-in-out infinite;
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
+  }
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes pulse-soft {
+    0%, 100% { opacity: 0.55; }
+    50% { opacity: 1; }
+  }
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  overflow-x: clip;
+}
+
+::selection {
+  background: rgb(255 96 56 / 0.35);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+
+@layer components {
+  /* Card base: fundo escuro com leve gradiente e borda discreta */
+  .card {
+    position: relative;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--color-line);
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.01)),
+      var(--color-surface);
+  }
+
+  /* Card com brilho laranja no topo */
+  .card-glow {
+    border-color: rgb(255 96 56 / 0.28);
+    background:
+      radial-gradient(120% 80% at 100% 0%, rgb(255 96 56 / 0.16), transparent 55%),
+      linear-gradient(180deg, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.01)),
+      var(--color-surface);
+  }
+
+  .text-gradient {
+    background: linear-gradient(90deg, #ff6038, #ff9475);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Grade sutil usada no fundo das seções */
+  .bg-grid {
+    background-image:
+      linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

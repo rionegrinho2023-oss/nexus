@@ -2,7 +2,7 @@ import "server-only";
 import { AI_DAILY_LIMIT } from "@/config/ai";
 import { createClient } from "@/lib/supabase/server";
 
-export type QuotaKind = "studio" | "autopilot" | "produto";
+export type QuotaKind = "studio" | "autopilot" | "produto" | "vitrine";
 
 /** Reserva 1 uso de IA no banco. O limite é checado lá, não no navegador. */
 export async function takeAiQuota(kind: QuotaKind): Promise<{ ok: true } | { ok: false; error: string }> {

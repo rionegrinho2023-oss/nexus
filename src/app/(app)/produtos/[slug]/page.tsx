@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/app/page-header";
 import { FavoriteButton } from "@/components/catalog/favorite-button";
 import { ProductImage } from "@/components/catalog/product-image";
 import { VideoCard } from "@/components/catalog/video-card";
-import { requireUser } from "@/lib/auth/dal";
+import { isCurrentUserAdmin, requireUser } from "@/lib/auth/dal";
 import { getProductBySlug, getUserProductState } from "@/lib/data/catalog";
 import { commissionPercent } from "@/lib/money";
 import { SLUG_RE } from "@/lib/slug";
@@ -29,10 +29,11 @@ export default async function ProductPage({ params }: PageProps<"/produtos/[slug
   if (!SLUG_RE.test(slug) || slug.length > 80) notFound();
   const product = await getProductBySlug(slug);
   if (!product) notFound();
-  const [state, links, viral] = await Promise.all([
+  const [state, links, viral, isAdmin] = await Promise.all([
     getUserProductState(user.id, product.id),
     getProductTrackingLinks(user.id, product.id),
     listViralVideosForProduct(product.id),
+    isCurrentUserAdmin(),
   ]);
   const pct = commissionPercent(product.price_cents, product.commission_cents);
 
@@ -142,7 +143,7 @@ export default async function ProductPage({ params }: PageProps<"/produtos/[slug
           </h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {viral.map((v) => (
-              <ViralCard key={v.id} video={v} showProductLink={false} />
+              <ViralCard key={v.id} video={v} showProductLink={false} isAdmin={isAdmin} />
             ))}
           </div>
         </section>

@@ -31,6 +31,8 @@ const schema = z.object({
   // IDs dos preços mensais criados no painel do Stripe (price_...).
   STRIPE_PRICE_PRO: z.string().regex(/^price_[A-Za-z0-9]+$/).optional(),
   STRIPE_PRICE_PLUS: z.string().regex(/^price_[A-Za-z0-9]+$/).optional(),
+  // Vitrine viral: serviço pago de dados do TikTok Shop (ainda nenhum ligado). Ver src/lib/viral/metrics-provider.ts.
+  VIRAL_METRICS_PROVIDER: z.string().trim().toLowerCase().optional(),
 });
 
 export const env = schema.parse(process.env);

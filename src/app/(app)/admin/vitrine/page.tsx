@@ -10,6 +10,7 @@ import { PAGE_SIZE } from "@/lib/data/catalog";
 import { listProductOptionsForAdmin, listViralVideosForAdmin } from "@/lib/data/viral";
 import { firstParams } from "@/lib/validation/catalog";
 import { formatDate } from "@/lib/utils";
+import { hasMetrics, metricsCaption } from "@/lib/viral/metrics";
 import { DeleteViralButton, ViralPublishToggle } from "./row-actions";
 import { ViralVideoForm } from "./viral-form";
 
@@ -52,6 +53,12 @@ export default async function AdminViralPage({ searchParams }: PageProps<"/admin
                   </a>
                   <p className="text-xs text-muted">
                     {v.category?.name ?? "Sem categoria"} · {formatDate(v.created_at)} · {v.shop_url ? "com link da loja" : "sem link da loja"}
+                  </p>
+                  <p className="text-xs text-muted">
+                    {hasMetrics(v.metrics) ? `Métricas: ${metricsCaption(v.metrics)}` : "Sem métricas reais"} ·{" "}
+                    <Link href={`/admin/vitrine/${v.id}`} className="text-brand hover:underline">
+                      Editar métricas e transcrição
+                    </Link>
                   </p>
                 </td>
                 <td className="px-4 py-3">{v.product ? <Link href={`/produtos/${v.product.slug}`} className="hover:text-brand">{v.product.name}</Link> : <span className="text-muted">Nenhum</span>}</td>

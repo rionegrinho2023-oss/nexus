@@ -8,7 +8,7 @@ import { EmptyState, PageHeader } from "@/components/app/page-header";
 import { Pager } from "@/components/catalog/pager";
 import { Select } from "@/components/catalog/select";
 import { ViralCard } from "@/components/viral/viral-card";
-import { requireUser } from "@/lib/auth/dal";
+import { isCurrentUserAdmin, requireUser } from "@/lib/auth/dal";
 import { listCategories, PAGE_SIZE } from "@/lib/data/catalog";
 import { listViralVideos } from "@/lib/data/viral";
 import { SLUG_RE } from "@/lib/slug";
@@ -27,12 +27,12 @@ const filtersSchema = z.object({
 export default async function ViralShowcasePage({ searchParams }: PageProps<"/vitrine">) {
   await requireUser();
   const f = filtersSchema.parse(firstParams(await searchParams));
-  const [{ videos, total, failed }, categories] = await Promise.all([listViralVideos(f), listCategories()]);
+  const [{ videos, total, failed }, categories, isAdmin] = await Promise.all([listViralVideos(f), listCategories(), isCurrentUserAdmin()]);
   const hasFilters = Boolean(f.q || f.categoria);
 
   return (
     <>
-      <PageHeader title="Vitrine viral" description="Vídeos do TikTok que estão vendendo, com o produto e o link da loja. Assista, pegue seu link de afiliado e divulgue." />
+      <PageHeader title="Vitrine viral" description="Vídeos do TikTok que estão vendendo, com o produto e o link da loja. Veja por que cada um funciona e gere roteiros parecidos para o seu produto." />
       {f.indisponivel && <div className="mb-4"><Alert>Esse link não está mais disponível.</Alert></div>}
       <form method="get" action="/vitrine" role="search" className="card mb-6 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto] lg:items-end">
         <label className="grid gap-1.5 text-sm sm:col-span-2 lg:col-span-1">
@@ -81,7 +81,7 @@ export default async function ViralShowcasePage({ searchParams }: PageProps<"/vi
       {videos.length ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {videos.map((v) => (
-            <ViralCard key={v.id} video={v} />
+            <ViralCard key={v.id} video={v} isAdmin={isAdmin} />
           ))}
         </div>
       ) : (

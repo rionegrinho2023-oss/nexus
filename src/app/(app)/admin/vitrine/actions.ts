@@ -11,7 +11,7 @@ import { allowAttempt, TOO_MANY } from "@/lib/security/rate-limit";
 import { MAX_BULK_LINKS, pairLinks, parseTikTokUrl, safeTikTokProductUrl, splitLinks } from "@/lib/viral/tiktok";
 import { parseBRLToCents } from "@/lib/money";
 import { MAX_IMPORT_JSON_BYTES, parseImportJson } from "@/lib/viral/import-json";
-import { fetchTikTokOembed, resolveTikTokLink } from "@/lib/viral/tiktok-fetch";
+import { fetchTikTokOembed, fetchTikTokOembedResult, isBlockedReason, resolveTikTokLink, type OembedFailure } from "@/lib/viral/tiktok-fetch";
 import { ensureProductsForVideos, productSyncMessage } from "@/lib/viral/products-from-videos";
 
 /** Vitrine viral (admin). O banco confere is_admin() de novo e registra tudo em admin_logs. */
@@ -297,10 +297,13 @@ async function runImport(items: ImportItem[], invalid: string[]): Promise<BulkIm
 
   // 2) Título, @ e capa pelo oEmbed oficial. Com link do produto já entra publicado.
   let withThumb = true;
+  const reasons = new Map<OembedFailure, number>();
   await inBatches([...toCreate.entries()], 5, async ([videoId, { link, handle, product }]) => {
-    const meta = await fetchTikTokOembed(videoId, handle);
+    const { meta, reason } = await fetchTikTokOembedResult(videoId, handle);
     const author = handle ?? meta?.handle ?? null;
     if (!meta || !author) {
+      const why: OembedFailure = reason ?? "invalid";
+      reasons.set(why, (reasons.get(why) ?? 0) + 1);
       failed.push(link);
       productLinks.delete(videoId);
       return;
@@ -368,14 +371,36 @@ async function runImport(items: ImportItem[], invalid: string[]): Promise<BulkIm
     withoutProduct > 0 ? `${withoutProduct} sem link do produto (ficaram em rascunho)` : "",
     duplicates.length ? `${duplicates.length} já estavam na vitrine` : "",
     invalid.length ? `${invalid.length} ${invalid.length === 1 ? "link inválido" : "links inválidos"}` : "",
-    failed.length ? `${failed.length} sem resposta do TikTok` : "",
+    failed.length ? `${failed.length} sem os dados do TikTok` : "",
   ].filter(Boolean);
   const productsLine = products.unavailable ? productSyncMessage(products) : "";
+  if (reasons.size) console.warn("[tiktok] oembed sem dados:", JSON.stringify(Object.fromEntries(reasons)));
+  const tiktokLine = oembedFailureMessage(reasons);
   return {
     ok: created.length > 0 || published > 0 || products.created + products.linked > 0,
-    message: `${parts.join(", ") || "Nada novo para importar"}.${productsLine ? ` ${productsLine}` : ""}`,
+    message: `${parts.join(", ") || "Nada novo para importar"}.${productsLine ? ` ${productsLine}` : ""}${tiktokLine ? ` ${tiktokLine}` : ""}`,
     summary: { created, duplicates, invalid, failed },
   };
+}
+
+/** Explica por que o TikTok não devolveu os dados, pelo código que ele respondeu. */
+function oembedFailureMessage(reasons: Map<OembedFailure, number>) {
+  if (!reasons.size) return "";
+  let blocked = 0;
+  let notFound = 0;
+  let empty = 0;
+  const codes: string[] = [];
+  for (const [r, n] of reasons) {
+    if (isBlockedReason(r)) blocked += n;
+    else if (r === "invalid") empty += n;
+    else notFound += n;
+    codes.push(`${r === "network" ? "sem resposta" : r === "invalid" ? "resposta vazia" : `código ${r}`}: ${n}`);
+  }
+  const lines: string[] = [];
+  if (blocked) lines.push(`Em ${blocked} o TikTok recusou ou não respondeu à consulta do servidor, o que não quer dizer que o vídeo sumiu. Tente de novo em alguns minutos.`);
+  if (empty) lines.push(`Em ${empty} o TikTok respondeu sem o título e o @ do criador.`);
+  if (notFound) lines.push(`Em ${notFound} o TikTok disse que não achou o vídeo (privado, removido ou link incompleto).`);
+  return `${lines.join(" ")} (${codes.join(", ")})`;
 }
 
 /** Vídeos que já estão na vitrine sem produto vão para o marketplace como rascunho para revisar. */

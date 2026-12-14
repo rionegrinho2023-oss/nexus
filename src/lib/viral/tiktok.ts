@@ -94,7 +94,9 @@ export function parseTikTokOembed(data: unknown): OembedVideo | null {
     .trim()
     .slice(0, 160)
     .trim();
-  const handleRaw = str(d.author_unique_id).replace(/^@/, "");
+  // O @ vem em author_unique_id; se faltar, sai do author_url (https://www.tiktok.com/@perfil).
+  const fromUrl = /^https:\/\/(?:www\.)?tiktok\.com\/@([A-Za-z0-9._]{2,24})\/?$/.exec(str(d.author_url))?.[1] ?? "";
+  const handleRaw = str(d.author_unique_id).replace(/^@/, "") || fromUrl;
   const handle = /^[A-Za-z0-9._]{2,24}$/.test(handleRaw) ? handleRaw : null;
   const thumb = str(d.thumbnail_url);
   const thumbnailUrl = /^https:\/\/[^\s"'<>]+$/.test(thumb) && thumb.length <= 2048 ? thumb : null;

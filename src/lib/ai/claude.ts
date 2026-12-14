@@ -123,6 +123,15 @@ async function generateWithOllama<S extends z.ZodType>(opts: {
     console.error("[ia] ollama: modelo não encontrado");
     return { ok: false, error: "A IA não aceitou o pedido. O administrador precisa conferir o modelo configurado." };
   }
+  if (res.status === 402) {
+    // Ollama Cloud: sem crédito, limite do plano esgotado ou modelo que exige plano pago.
+    console.error("[ia] ollama 402: sem crédito ou plano");
+    return { ok: false, error: "A IA está sem crédito no provedor (Ollama). O administrador precisa conferir o plano ou o modelo configurado." };
+  }
+  if (res.status === 429) {
+    console.error("[ia] ollama 429: limite de uso");
+    return { ok: false, error: "A IA atingiu o limite de uso do provedor agora. Espere alguns minutos e tente de novo." };
+  }
   if (!res.ok) {
     console.error("[ia] ollama erro:", res.status);
     return { ok: false, error: "A IA teve um problema temporário. Tente de novo em instantes." };

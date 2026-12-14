@@ -158,3 +158,41 @@ describe("viralSearchTerm", () => {
     expect(viralSearchTerm(",,()")).toBe("");
   });
 });
+
+describe("oEmbed com motivo", async () => {
+  const { fetchTikTokOembedResult } = await import("@/lib/viral/tiktok-fetch");
+  const ok = { title: "Vídeo", author_unique_id: "loja", thumbnail_url: "https://p16.tiktokcdn.com/a.jpg" };
+  const resp = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
+
+  it("sem o @: tenta o link como veio e depois o canônico", async () => {
+    const urls: string[] = [];
+    const f = async (u: string) => {
+      urls.push(decodeURIComponent(u.split("url=")[1]));
+      return urls.length === 1 ? resp(400) : resp(200, ok);
+    };
+    const r = await fetchTikTokOembedResult("7716973581699124500", null, f as unknown as typeof fetch);
+    expect(r.meta?.handle).toBe("loja");
+    expect(urls).toEqual(["https://www.tiktok.com/video/7716973581699124500", "https://www.tiktok.com/@tiktok/video/7716973581699124500"]);
+  });
+
+  it("bloqueio do TikTok para na hora e devolve o código", async () => {
+    let calls = 0;
+    const f = async () => {
+      calls++;
+      return resp(403);
+    };
+    const r = await fetchTikTokOembedResult("7716973581699124500", null, f as unknown as typeof fetch);
+    expect(r).toEqual({ meta: null, reason: 403 });
+    expect(calls).toBe(1);
+  });
+
+  it("não achou nos dois formatos: devolve o último código", async () => {
+    const f = async () => resp(404);
+    expect(await fetchTikTokOembedResult("7716973581699124500", null, f as unknown as typeof fetch)).toEqual({ meta: null, reason: 404 });
+  });
+
+  it("pega o @ do author_url quando falta o author_unique_id", () => {
+    expect(parseTikTokOembed({ title: "x", author_url: "https://www.tiktok.com/@loja.boa" })?.handle).toBe("loja.boa");
+    expect(parseTikTokOembed({ title: "x", author_url: "https://evil.com/@loja" })?.handle).toBeNull();
+  });
+});

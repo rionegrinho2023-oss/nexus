@@ -35,7 +35,7 @@ function Summary({ state }: { state: BulkImportState }) {
           <LinkList title="Vídeos novos" links={s.created} tone="text-success" />
           <LinkList title="Já estavam na vitrine" links={s.duplicates} tone="text-ink-soft" />
           <LinkList title="Não entraram (link inválido ou dado errado)" links={s.invalid} tone="text-danger" />
-          <LinkList title="Sem resposta do TikTok (vídeo privado, removido ou fora do ar)" links={s.failed} tone="text-danger" />
+          <LinkList title="O TikTok não devolveu os dados (veja o motivo acima)" links={s.failed} tone="text-danger" />
         </div>
       )}
     </>

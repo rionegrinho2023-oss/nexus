@@ -44,22 +44,47 @@ export async function resolveTikTokLink(raw: string, fetchImpl: Fetch = fetch): 
   return null;
 }
 
+/** Por que o oEmbed não devolveu: código HTTP do TikTok, "network" (sem resposta) ou "invalid" (resposta sem os dados). */
+export type OembedFailure = number | "network" | "invalid";
+export type OembedResult = { meta: OembedVideo; reason?: undefined } | { meta: null; reason: OembedFailure };
+
+/** O TikTok bloqueou ou limitou o servidor (não adianta tentar outro formato de link agora). */
+export const isBlockedReason = (r: OembedFailure) => r === "network" || (typeof r === "number" && (r === 403 || r === 429 || r >= 500 || (r >= 300 && r < 400)));
+
+/**
+ * oEmbed oficial do TikTok para o vídeo, com o motivo quando falha.
+ * Com o @ conhecido, usa o link canônico. Sem o @ (link /video/123...), tenta o link do jeito que veio
+ * e depois o canônico com um @ qualquer, que o TikTok costuma aceitar porque o vídeo é achado pelo número.
+ */
+export async function fetchTikTokOembedResult(videoId: string, handle: string | null, fetchImpl: Fetch = fetch): Promise<OembedResult> {
+  const candidates = handle ? [tiktokVideoUrl(handle, videoId)] : [`https://www.tiktok.com/video/${videoId}`, tiktokVideoUrl("tiktok", videoId)];
+  let reason: OembedFailure = "network";
+  for (const videoUrl of candidates) {
+    try {
+      const res = await fetchImpl(`https://www.tiktok.com/oembed?url=${encodeURIComponent(videoUrl)}`, {
+        redirect: "manual",
+        cache: "no-store",
+        headers: { accept: "application/json", "user-agent": "Mozilla/5.0 (compatible; NexusBot/1.0)" },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        reason = res.status || "network";
+        if (isBlockedReason(reason)) break;
+        continue;
+      }
+      const text = await res.text();
+      const meta = text.length > 100_000 ? null : parseTikTokOembed(JSON.parse(text));
+      if (meta) return { meta };
+      reason = "invalid";
+    } catch {
+      reason = "network";
+      break;
+    }
+  }
+  return { meta: null, reason };
+}
+
 /** oEmbed oficial do TikTok para o vídeo. Null se o TikTok não devolver (privado, removido, fora do ar). */
 export async function fetchTikTokOembed(videoId: string, handle: string | null, fetchImpl: Fetch = fetch): Promise<OembedVideo | null> {
-  // O oEmbed aceita o link com @; sem o @ conhecido, o TikTok aceita qualquer perfil no caminho.
-  const videoUrl = tiktokVideoUrl(handle ?? "tiktok", videoId);
-  try {
-    const res = await fetchImpl(`https://www.tiktok.com/oembed?url=${encodeURIComponent(videoUrl)}`, {
-      redirect: "error",
-      cache: "no-store",
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (!res.ok) return null;
-    const text = await res.text();
-    if (text.length > 100_000) return null;
-    return parseTikTokOembed(JSON.parse(text));
-  } catch {
-    return null;
-  }
+  return (await fetchTikTokOembedResult(videoId, handle, fetchImpl)).meta;
 }

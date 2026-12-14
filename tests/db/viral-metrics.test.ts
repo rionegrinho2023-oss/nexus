@@ -95,3 +95,17 @@ describe("cota da IA", () => {
     expect(r[0].used).toBe(1);
   });
 });
+
+describe("feito com IA", () => {
+  it("começa desmarcado, só o admin marca e o filtro acha", async () => {
+    const id = (await as<{ id: string }>("authenticated", ADMIN, `insert into public.viral_videos (tiktok_video_id, author_handle, title, is_published) values ('33333333', 'loja', 'IA', true) returning id`))[0].id;
+    const before = await as<{ made_with_ai: boolean }>("authenticated", A, `select made_with_ai from public.viral_videos where id = $1`, [id]);
+    expect(before[0].made_with_ai).toBe(false);
+    await as("authenticated", A, `update public.viral_videos set made_with_ai = true where id = $1`, [id]);
+    const still = await as<{ made_with_ai: boolean }>("authenticated", A, `select made_with_ai from public.viral_videos where id = $1`, [id]);
+    expect(still[0].made_with_ai).toBe(false);
+    await as("authenticated", ADMIN, `update public.viral_videos set made_with_ai = true where id = $1`, [id]);
+    const found = await as<{ id: string }>("authenticated", A, `select id from public.viral_videos where is_published and made_with_ai`);
+    expect(found.map((r) => r.id)).toEqual([id]);
+  });
+});

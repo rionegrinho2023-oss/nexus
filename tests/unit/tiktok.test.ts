@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { viralSearchTerm } from "@/lib/validation/catalog";
 import { extractTikTokVideo, isShortTikTokUrl, pairLinks, parseTikTokOembed, parseTikTokUrl, productNameFromCaption, productSlug, safeTikTokProductUrl, safeTikTokUrl, splitLinks, tiktokPlayerUrl } from "@/lib/viral/tiktok";
 
 vi.mock("server-only", () => ({}));
@@ -147,5 +148,13 @@ describe("importar em pares (vídeo + produto)", () => {
   });
   it("splitLinks mantém repetidos quando pedido (dois vídeos com o mesmo produto)", () => {
     expect(splitLinks("a\nb\na", false)).toEqual(["a", "b", "a"]);
+  });
+});
+
+describe("viralSearchTerm", () => {
+  it("tira o que quebra o filtro or do PostgREST", () => {
+    expect(viralSearchTerm('fone, (bluetooth) "pro" 50%_*\\x:y')).toBe("fone bluetooth pro 50 x y");
+    expect(viralSearchTerm("  air   fryer ")).toBe("air fryer");
+    expect(viralSearchTerm(",,()")).toBe("");
   });
 });

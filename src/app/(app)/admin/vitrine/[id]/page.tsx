@@ -54,6 +54,7 @@ export default async function AdminViralEditPage({ params }: PageProps<"/admin/v
           source: video.metrics_source ?? "",
           collectedOn: video.metrics_collected_on ?? "",
           transcript: video.transcript ?? "",
+          madeWithAi: Boolean(video.made_with_ai),
         }}
       />
     </>

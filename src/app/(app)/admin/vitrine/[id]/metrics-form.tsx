@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { Alert, Field, SubmitButton, TextArea } from "@/components/ui/form";
+import { Alert, Checkbox, Field, SubmitButton, TextArea } from "@/components/ui/form";
 import type { FormState } from "@/lib/validation/auth";
 import { updateViralMetricsAction } from "../actions";
 
@@ -14,6 +14,7 @@ export type MetricsFormDefaults = {
   source: string;
   collectedOn: string;
   transcript: string;
+  madeWithAi: boolean;
 };
 
 export function ViralMetricsForm({ defaults, today }: { defaults: MetricsFormDefaults; today: string }) {
@@ -40,6 +41,16 @@ export function ViralMetricsForm({ defaults, today }: { defaults: MetricsFormDef
           <Field label="Fonte dos números" name="source" maxLength={80} defaultValue={defaults.source} placeholder="Ex.: Kalodata" errors={e.source} />
           <Field label="Data da coleta" name="collectedOn" type="date" max={today} defaultValue={defaults.collectedOn} errors={e.collectedOn} />
         </div>
+      </section>
+
+      <section className="card grid gap-3 p-5">
+        <h2 className="font-semibold">Como o vídeo foi feito</h2>
+        <Checkbox
+          label="Vídeo feito com IA"
+          name="madeWithAi"
+          defaultChecked={defaults.madeWithAi}
+          hint="Marque só se você sabe que foi feito com IA (avatar, voz ou imagens geradas). Aparece no filtro “Feito com IA” da vitrine."
+        />
       </section>
 
       <section className="card grid gap-4 p-5">

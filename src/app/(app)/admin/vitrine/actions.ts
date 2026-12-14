@@ -100,15 +100,18 @@ export async function updateViralMetricsAction(_: FormState, formData: FormData)
     source: formData.get("source") ?? "",
     collectedOn: formData.get("collectedOn") ?? "",
     transcript: formData.get("transcript") ?? "",
+    madeWithAi: formData.get("madeWithAi") ?? "",
   });
   if (!parsed.success) return { fieldErrors: toFieldErrors(parsed.error) };
   const d = parsed.data;
   const hasNumbers = d.revenue !== null || d.sales !== null || d.views !== null || d.likes !== null;
 
   const supabase = await createClient();
-  const { data, error } = await supabase
+  const save = (extra: Record<string, unknown>) =>
+    supabase
     .from("viral_videos")
     .update({
+      ...extra,
       revenue_cents: d.revenue,
       sales_count: d.sales,
       views_count: d.views,
@@ -120,10 +123,15 @@ export async function updateViralMetricsAction(_: FormState, formData: FormData)
     })
     .eq("id", d.id)
     .select("id");
+  let { data, error } = await save({ made_with_ai: d.madeWithAi });
+  // Antes da migração 20261214130000 a coluna não existe: salva o resto e avisa.
+  const aiPending = isMissingColumn(error);
+  if (aiPending) ({ data, error } = await save({}));
   if (error || !data?.length) return { error: "Não foi possível salvar." };
   revalidateShowcase();
   revalidatePath(`/vitrine/${d.id}`);
-  return { ok: true, message: hasNumbers ? "Métricas e transcrição salvas." : "Salvo. Sem números, o vídeo não mostra cards de métricas." };
+  const base = hasNumbers ? "Métricas e transcrição salvas." : "Salvo. Sem números, o vídeo não mostra cards de métricas.";
+  return { ok: true, message: aiPending ? `${base} A marca "feito com IA" passa a valer depois da atualização do banco.` : base };
 }
 
 export type BulkImportState = FormState & {

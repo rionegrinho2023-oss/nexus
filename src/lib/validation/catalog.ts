@@ -138,7 +138,27 @@ export function escapeLike(q: string) {
   return q.replace(/[\\%_*]/g, (c) => (c === "*" ? "" : `\\${c}`));
 }
 
-export const VIRAL_ORDERS = { cliques: "Mais clicados (30 dias)", recentes: "Mais recentes" } as const;
+export const VIRAL_ORDERS = {
+  cliques: "Mais clicados (30 dias)",
+  recentes: "Mais recentes",
+  faturamento: "Maior faturamento",
+  vendas: "Mais vendas",
+  views: "Mais views",
+  likes: "Mais likes",
+} as const;
+export type ViralOrder = keyof typeof VIRAL_ORDERS;
+
+/** Período da vitrine: quando o vídeo entrou na vitrine. */
+export const VIRAL_PERIODS = { "7": "Últimos 7 dias", "30": "Últimos 30 dias", "90": "Últimos 90 dias" } as const;
+export type ViralPeriod = keyof typeof VIRAL_PERIODS;
+
+/**
+ * Texto da busca da vitrine, pronto para um filtro "or" do PostgREST.
+ * Tira o que tem sentido especial lá (vírgula, parênteses, aspas, curingas, barra) e espaços repetidos.
+ */
+export function viralSearchTerm(q: string) {
+  return q.replace(/[,()"'\\%_*:]/g, " ").replace(/\s+/g, " ").trim();
+}
 
 /** Vídeo da vitrine viral (admin). O link do TikTok é conferido em parseTikTokUrl na ação. */
 export const viralVideoSchema = z.object({

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ExternalLink, Lightbulb, MousePointerClick, ShoppingBag, Wand2 } from "lucide-react";
+import { ExternalLink, Lightbulb, MousePointerClick, ShoppingBag, Sparkles, Wand2 } from "lucide-react";
 import { buttonClasses } from "@/components/ui";
 import type { ViralVideo } from "@/lib/data/viral";
 import { formatBRL } from "@/lib/utils";
@@ -13,6 +13,11 @@ export function ViralCard({ video, showProductLink = true, isAdmin = false }: { 
     <article className="card flex flex-col gap-3 p-3">
       <TikTokPlayer videoId={video.tiktok_video_id} title={video.title} thumbnailUrl={video.thumbnail_url} />
       <div className="grid gap-1 px-1">
+        {video.made_with_ai && (
+          <span className="inline-flex w-fit items-center gap-1 rounded-full border border-brand/40 bg-brand/10 px-2 py-0.5 text-[11px] font-medium text-brand">
+            <Sparkles className="size-3" /> Feito com IA
+          </span>
+        )}
         <h3 className="font-semibold leading-snug">{video.title}</h3>
         <p className="text-xs text-muted">
           @{video.author_handle}

@@ -68,6 +68,7 @@ export const viralMetricsSchema = z
       .transform((v) => v || null)
       .refine((v) => v === null || (isoDate.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))), "Data inválida."),
     transcript: z.string().trim().max(20000, "Transcrição muito longa (máx. 20 mil caracteres).").optional().default(""),
+    madeWithAi: z.preprocess((v) => v === "on" || v === "true", z.boolean()),
   })
   .superRefine((d, ctx) => {
     const any = d.revenue !== null || d.sales !== null || d.views !== null || d.likes !== null;

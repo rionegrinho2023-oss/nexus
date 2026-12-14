@@ -12,9 +12,13 @@ import { firstParams } from "@/lib/validation/catalog";
 import { formatDate } from "@/lib/utils";
 import { hasMetrics, metricsCaption } from "@/lib/viral/metrics";
 import { DeleteViralButton, ViralPublishToggle } from "./row-actions";
+import { BatchActions } from "./batch-actions";
+import { BulkImportForm } from "./bulk-import-form";
 import { ViralVideoForm } from "./viral-form";
 
 export const metadata: Metadata = { title: "Vitrine viral · Admin", robots: { index: false, follow: false } };
+
+const BATCH_FORM = "vitrine-lote";
 
 const paramsSchema = z.object({ pagina: z.coerce.number().int().min(1).max(10000).catch(1).default(1) });
 
@@ -29,13 +33,18 @@ export default async function AdminViralPage({ searchParams }: PageProps<"/admin
   return (
     <>
       <PageHeader title="Vitrine viral" description="Escolha vídeos do TikTok que estão vendendo e ligue cada um a um produto e ao link da loja." />
-      <ViralVideoForm products={products} categories={categories} />
+      <div className="grid gap-6">
+        <BulkImportForm />
+        <ViralVideoForm products={products} categories={categories} />
+      </div>
 
+      <BatchActions />
       {failed && <div className="mt-6"><Alert>Não foi possível carregar a vitrine.</Alert></div>}
-      <div className="card mt-6 overflow-x-auto">
+      <div className="card mt-3 overflow-x-auto">
         <table className="w-full min-w-[720px] text-left text-sm">
           <thead className="border-b border-line text-xs uppercase tracking-wider text-muted">
             <tr>
+              <th scope="col" className="w-10 px-4 py-3 font-medium"><span className="sr-only">Marcar</span></th>
               <th scope="col" className="px-4 py-3 font-medium">Vídeo</th>
               <th scope="col" className="px-4 py-3 font-medium">Produto</th>
               <th scope="col" className="px-4 py-3 font-medium">Cliques (30 dias)</th>
@@ -46,6 +55,9 @@ export default async function AdminViralPage({ searchParams }: PageProps<"/admin
           <tbody className="divide-y divide-line">
             {videos.map((v) => (
               <tr key={v.id}>
+                <td className="px-4 py-3 align-top">
+                  <input type="checkbox" name="ids" value={v.id} form={BATCH_FORM} aria-label={`Marcar ${v.title}`} className="size-4 accent-brand" />
+                </td>
                 <td className="px-4 py-3">
                   <p className="font-medium">{v.title}</p>
                   <a href={v.tiktokUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-muted hover:text-brand">
@@ -61,7 +73,16 @@ export default async function AdminViralPage({ searchParams }: PageProps<"/admin
                     </Link>
                   </p>
                 </td>
-                <td className="px-4 py-3">{v.product ? <Link href={`/produtos/${v.product.slug}`} className="hover:text-brand">{v.product.name}</Link> : <span className="text-muted">Nenhum</span>}</td>
+                <td className="px-4 py-3">
+                  {v.product ? (
+                    <>
+                      <Link href={`/admin/produtos/${v.product.id}`} className="hover:text-brand">{v.product.name}</Link>
+                      {v.product.commission_cents == null && <p className="text-xs text-warning">Revisar: falta preço e comissão</p>}
+                    </>
+                  ) : (
+                    <span className="text-muted">Nenhum</span>
+                  )}
+                </td>
                 <td className="px-4 py-3">{v.clicks}</td>
                 <td className="px-4 py-3">
                   <span className={v.is_published ? "rounded-full bg-success/15 px-2 py-0.5 text-xs text-success" : "rounded-full bg-white/5 px-2 py-0.5 text-xs text-muted"}>
@@ -78,7 +99,7 @@ export default async function AdminViralPage({ searchParams }: PageProps<"/admin
             ))}
             {!videos.length && !failed && (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-muted">
+                <td colSpan={6} className="px-4 py-8 text-center text-muted">
                   Nenhum vídeo na vitrine ainda. Adicione o primeiro acima.
                 </td>
               </tr>

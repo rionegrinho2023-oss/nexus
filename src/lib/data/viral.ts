@@ -13,7 +13,7 @@ import { listCategories, PAGE_SIZE } from "./catalog";
 
 const BASE_FIELDS =
   "id, tiktok_video_id, author_handle, title, notes, shop_url, is_published, created_at, updated_at, product:products(id, slug, name, image_url, commission_cents), category:categories(name, slug)";
-const FIELDS = `${BASE_FIELDS}, revenue_cents, sales_count, views_count, likes_count, metrics_source, metrics_collected_on`;
+const FIELDS = `${BASE_FIELDS}, thumbnail_url, revenue_cents, sales_count, views_count, likes_count, metrics_source, metrics_collected_on`;
 
 /**
  * Enquanto a migração 20261214090000 não roda no banco, as colunas novas não existem.
@@ -33,7 +33,8 @@ type Row = ViralMetricsRow & {
   is_published: boolean;
   created_at: string;
   updated_at: string;
-  product: { id: string; slug: string; name: string; image_url: string | null; commission_cents: number } | null;
+  thumbnail_url?: string | null;
+  product: { id: string; slug: string; name: string; image_url: string | null; commission_cents: number | null } | null;
   category: { name: string; slug: string } | null;
 };
 

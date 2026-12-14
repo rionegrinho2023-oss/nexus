@@ -12,6 +12,7 @@ export const RATE_RULES = {
   recover_email: { limit: 3, windowSeconds: 60 * 60 },
   password_user: { limit: 5, windowSeconds: 15 * 60 },
   mfa_user: { limit: 8, windowSeconds: 15 * 60 },
+  viral_import_user: { limit: 10, windowSeconds: 60 * 60 },
 } as const satisfies Record<string, RateRule>;
 
 export type RateScope = keyof typeof RATE_RULES;

@@ -14,11 +14,12 @@ export function parseBRLToCents(input: unknown): number | null {
 }
 
 /** Centavos para o texto usado nos campos de formulário ("1299,90"). */
-export function centsToInput(cents: number) {
+export function centsToInput(cents: number | null) {
+  if (cents == null) return "";
   return (cents / 100).toFixed(2).replace(".", ",");
 }
 
-export function commissionPercent(priceCents: number, commissionCents: number) {
-  if (priceCents <= 0) return 0;
+export function commissionPercent(priceCents: number | null, commissionCents: number | null) {
+  if (priceCents == null || commissionCents == null || priceCents <= 0) return 0;
   return Math.round((commissionCents / priceCents) * 1000) / 10;
 }

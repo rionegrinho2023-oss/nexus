@@ -1,31 +1,39 @@
 import "server-only";
 import { requireAdmin } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
+import { isMissingColumn } from "@/lib/utils";
 import { escapeLike } from "@/lib/validation/catalog";
 import { ADMIN_PAGE_SIZE } from "./admin";
 
-export async function listProductsForAdmin(opts: { q?: string; status?: "publicado" | "rascunho"; page: number }) {
+const ADMIN_PRODUCT_FIELDS =
+  "id, slug, name, price_cents, commission_cents, source_platform, is_published, is_demo, favorites_count, updated_at, category:categories(name)";
+
+export async function listProductsForAdmin(opts: { q?: string; status?: "publicado" | "rascunho" | "revisar"; page: number }) {
   await requireAdmin();
   const supabase = await createClient();
-  let query = supabase
-    .from("products")
-    .select("id, slug, name, price_cents, commission_cents, source_platform, is_published, is_demo, favorites_count, updated_at, category:categories(name)", { count: "exact" });
-  if (opts.q) query = query.ilike("name", `%${escapeLike(opts.q)}%`);
-  if (opts.status) query = query.eq("is_published", opts.status === "publicado");
   const from = (opts.page - 1) * ADMIN_PAGE_SIZE;
-  const { data, count, error } = await query.order("updated_at", { ascending: false }).range(from, from + ADMIN_PAGE_SIZE - 1);
+  const run = (withReview: boolean) => {
+    let query = supabase.from("products").select(withReview ? `${ADMIN_PRODUCT_FIELDS}, needs_review` : ADMIN_PRODUCT_FIELDS, { count: "exact" });
+    if (opts.q) query = query.ilike("name", `%${escapeLike(opts.q)}%`);
+    if (opts.status === "revisar") query = withReview ? query.eq("needs_review", true) : query.is("price_cents", null);
+    else if (opts.status) query = query.eq("is_published", opts.status === "publicado");
+    return query.order("updated_at", { ascending: false }).range(from, from + ADMIN_PAGE_SIZE - 1);
+  };
+  const first = await run(true);
+  const { data, count, error } = isMissingColumn(first.error) ? await run(false) : first;
   return {
     products: (data ?? []) as unknown as {
       id: string;
       slug: string;
       name: string;
-      price_cents: number;
-      commission_cents: number;
+      price_cents: number | null;
+      commission_cents: number | null;
       source_platform: string;
       is_published: boolean;
       is_demo: boolean;
       favorites_count: number;
       updated_at: string;
+      needs_review?: boolean;
       category: { name: string } | null;
     }[],
     total: count ?? 0,
@@ -56,8 +64,8 @@ export type AdminProduct = {
   description: string | null;
   image_url: string | null;
   affiliate_program_url: string | null;
-  price_cents: number;
-  commission_cents: number;
+  price_cents: number | null;
+  commission_cents: number | null;
   source_platform: string;
   product_type: "physical" | "digital";
   is_published: boolean;

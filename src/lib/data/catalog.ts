@@ -16,8 +16,8 @@ export type ProductCard = {
   slug: string;
   name: string;
   image_url: string | null;
-  price_cents: number;
-  commission_cents: number;
+  price_cents: number | null;
+  commission_cents: number | null;
   source_platform: string;
   product_type: "physical" | "digital";
   is_demo: boolean;

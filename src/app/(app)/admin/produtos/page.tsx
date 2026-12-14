@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Produtos · Admin", robots: { index:
 
 const filtersSchema = z.object({
   q: z.string().trim().max(80).optional().catch(undefined),
-  status: z.enum(["publicado", "rascunho"]).optional().catch(undefined),
+  status: z.enum(["publicado", "rascunho", "revisar"]).optional().catch(undefined),
   pagina: z.coerce.number().int().min(1).max(10000).catch(1).default(1),
 });
 
@@ -52,6 +52,7 @@ export default async function AdminProductsPage({ searchParams }: PageProps<"/ad
           <option value="">Todos</option>
           <option value="publicado">Publicados</option>
           <option value="rascunho">Rascunhos</option>
+          <option value="revisar">Para revisar</option>
         </select>
         <button type="submit" className={buttonClasses("secondary", "sm", "h-10")}>
           Filtrar
@@ -90,6 +91,9 @@ export default async function AdminProductsPage({ searchParams }: PageProps<"/ad
                   <span className={p.is_published ? "rounded-full bg-success/15 px-2 py-0.5 text-xs text-success" : "rounded-full bg-white/5 px-2 py-0.5 text-xs text-muted"}>
                     {p.is_published ? "Publicado" : "Rascunho"}
                   </span>
+                  {(p.needs_review || p.price_cents == null || p.commission_cents == null) && !p.is_published && (
+                    <span className="ml-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs text-warning">Revisar</span>
+                  )}
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-1">

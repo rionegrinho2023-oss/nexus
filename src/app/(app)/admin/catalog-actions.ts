@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
-import { isUuid } from "@/lib/utils";
+import { isMissingColumn, isUuid } from "@/lib/utils";
 import { toFieldErrors, type FormState } from "@/lib/validation/auth";
 import { categorySchema, materialSchema, productSchema, videoSchema } from "@/lib/validation/catalog";
 
@@ -64,10 +64,14 @@ export async function saveProductAction(productId: string | null, _: FormState, 
   if (!parsed.success) return { fieldErrors: toFieldErrors(parsed.error) };
 
   const supabase = await createClient();
+  // Salvar pelo formulário = o admin revisou (preço e comissão são obrigatórios aqui).
+  const save = (row: Record<string, unknown>) =>
+    productId
+      ? supabase.from("products").update(row).eq("id", productId).select("id").maybeSingle()
+      : supabase.from("products").insert(row).select("id").single();
   const row = productRow(parsed.data);
-  const { data, error } = productId
-    ? await supabase.from("products").update(row).eq("id", productId).select("id").maybeSingle()
-    : await supabase.from("products").insert(row).select("id").single();
+  let { data, error } = await save({ ...row, needs_review: false });
+  if (isMissingColumn(error)) ({ data, error } = await save(row));
   if (error) {
     if (error.code === DUPLICATE) return { fieldErrors: { slug: ["Já existe um produto com esse endereço."] } };
     return { error: "Não foi possível salvar o produto." };
@@ -82,7 +86,10 @@ export async function setProductPublishedAction(productId: string, published: bo
   await requireAdmin();
   if (!isUuid(productId)) return { error: "Produto inválido." };
   const supabase = await createClient();
-  const { data, error } = await supabase.from("products").update({ is_published: published }).eq("id", productId).select("id");
+  const update = (row: Record<string, boolean>) => supabase.from("products").update(row).eq("id", productId).select("id");
+  let { data, error } = await update(published ? { is_published: true, needs_review: false } : { is_published: false });
+  if (isMissingColumn(error)) ({ data, error } = await update({ is_published: published }));
+  if (error?.code === "23514") return { error: "Preencha o preço e a comissão antes de publicar." };
   if (error || !data?.length) return { error: "Não foi possível alterar." };
   revalidateCatalog();
   return {};

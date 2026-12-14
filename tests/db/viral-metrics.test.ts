@@ -55,6 +55,14 @@ describe("métricas reais", () => {
   });
 });
 
+describe("capa do vídeo", () => {
+  it("aceita só https", async () => {
+    expect(await errorOf(as("authenticated", ADMIN, `update public.viral_videos set thumbnail_url = 'http://x.com/a.jpg' where id = $1`, [pub]))).toBeTruthy();
+    expect(await errorOf(as("authenticated", ADMIN, `update public.viral_videos set thumbnail_url = 'javascript:alert(1)' where id = $1`, [pub]))).toBeTruthy();
+    await as("authenticated", ADMIN, `update public.viral_videos set thumbnail_url = 'https://p16.tiktokcdn.com/a.jpg' where id = $1`, [pub]);
+  });
+});
+
 describe("insight viral guardado", () => {
   it("usuário e admin pelo app não gravam; só o servidor", async () => {
     const content = JSON.stringify({ resumo: "x" });

@@ -27,7 +27,7 @@ export function ViralVideoForm({
           required
           maxLength={500}
           placeholder="https://www.tiktok.com/@perfil/video/123..."
-          hint="O vídeo aparece pelo player oficial do TikTok. O NEXUS não baixa nem copia o vídeo."
+          hint="Link completo ou curto (vm.tiktok.com). O vídeo aparece pelo player oficial do TikTok; o NEXUS não baixa nem copia o vídeo."
           errors={e.tiktokUrl}
         />
         <Field label="Título na vitrine" name="title" required maxLength={160} placeholder="Ex.: Mini processador que vendeu 10 mil" errors={e.title} />

@@ -11,7 +11,7 @@ import { TikTokPlayer } from "./tiktok-player";
 export function ViralCard({ video, showProductLink = true, isAdmin = false }: { video: ViralVideo; showProductLink?: boolean; isAdmin?: boolean }) {
   return (
     <article className="card flex flex-col gap-3 p-3">
-      <TikTokPlayer videoId={video.tiktok_video_id} title={video.title} />
+      <TikTokPlayer videoId={video.tiktok_video_id} title={video.title} thumbnailUrl={video.thumbnail_url} />
       <div className="grid gap-1 px-1">
         <h3 className="font-semibold leading-snug">{video.title}</h3>
         <p className="text-xs text-muted">

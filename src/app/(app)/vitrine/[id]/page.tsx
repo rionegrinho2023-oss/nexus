@@ -46,7 +46,7 @@ export default async function ViralVideoPage({ params }: PageProps<"/vitrine/[id
       <div className="grid gap-6 lg:grid-cols-[minmax(0,320px)_1fr]">
         <aside className="grid content-start gap-3">
           <div className="card p-3">
-            <TikTokPlayer videoId={video.tiktok_video_id} title={video.title} />
+            <TikTokPlayer videoId={video.tiktok_video_id} title={video.title} thumbnailUrl={video.thumbnail_url} />
           </div>
           <div className="flex flex-wrap gap-2">
             {video.hasShopLink && (

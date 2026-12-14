@@ -14,7 +14,7 @@ Regras:
 export type ProductContext = {
   name: string;
   description: string | null;
-  price_cents: number;
+  price_cents: number | null;
   source_platform: string;
   product_type: string;
   category?: string | null;
@@ -22,10 +22,10 @@ export type ProductContext = {
 
 function productBlock(p: ProductContext | null) {
   if (!p) return "";
-  const price = (p.price_cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const price = ((p.price_cents ?? 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   return `<produto>
 Nome: ${p.name}
-${p.price_cents > 0 ? `Preço: ${price}\n` : ""}${p.source_platform ? `Plataforma: ${p.source_platform}\n` : ""}Tipo: ${p.product_type === "digital" ? "produto digital" : "produto físico"}
+${p.price_cents != null && p.price_cents > 0 ? `Preço: ${price}\n` : ""}${p.source_platform ? `Plataforma: ${p.source_platform}\n` : ""}Tipo: ${p.product_type === "digital" ? "produto digital" : "produto físico"}
 ${p.category ? `Categoria: ${p.category}\n` : ""}Descrição: ${(p.description ?? "").slice(0, 3000)}
 </produto>`;
 }
